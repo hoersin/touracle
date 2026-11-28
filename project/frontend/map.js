@@ -11569,13 +11569,21 @@
       const scale = hasSource
         ? 1
         : ((Number.isFinite(routeLen) && Number.isFinite(profileLen) && profileLen > 0) ? (routeLen / profileLen) : 1);
+      // Each rise between two consecutive samples belongs to the stage of the later
+      // sample (backend: compute_segment_ascent_sum), so the stage values add up to the
+      // route's total ascent; the rise across a stage boundary is not dropped.
       let gain = 0;
       let prevElev = null;
+      const s0 = Number(startDist);
+      // The last stage takes everything up to the end of the series (its distance axis
+      // can run a few metres beyond the route length computed here).
+      const s1 = Number(endDist) >= Number(routeLen) - 0.05 ? Infinity : Number(endDist);
       for (let i = 0; i < dist.length; i++) {
         const scaledDist = Number(dist[i] || 0) * scale;
-        if (scaledDist < Number(startDist) || scaledDist > Number(endDist)) continue;
+        if (scaledDist > s1) break;
         const currentElev = Number(elev[i]);
         if (!Number.isFinite(currentElev)) continue;
+        if (scaledDist <= s0 && s0 > 0) { prevElev = currentElev; continue; }
         if (Number.isFinite(prevElev) && currentElev > prevElev) gain += (currentElev - prevElev);
         prevElev = currentElev;
       }
