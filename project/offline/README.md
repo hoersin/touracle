@@ -186,15 +186,16 @@ Every request of every downloader process (region job and the classic builder) i
 reserved in `project/cache/openmeteo_request_ledger.sqlite` first, with its Open-Meteo
 call weight: locations x max(1, variables/10) x max(1, days/14) (one year of one
 location = 26 calls, three years = 78). Default budget, global across processes and
-rolling: 40% of the free limits (240 calls/min, 2,000/h, 4,000/day), plus request
-spacing (20 requests/min). The remaining 60% stays available to Touracle's own live
-Open-Meteo requests, which share the IP.
+rolling: 240 calls/min, 4,500/h and 9,000/day (90% of the free hourly and daily
+limits; 9,000 x 31 days stays below the 300,000/month limit), plus request spacing
+(20 requests/min). Touracle runs almost entirely on offline data, so the remaining
+10% is enough for its occasional live Open-Meteo requests, which share the IP.
 
 Measured 2026-11-28: at 20 three-year requests per minute (~1,560 calls/min) Open-Meteo
 answered "Hourly API request limit exceeded" after ~230 requests; Touracle's live
 tests on the same IP then received 429 until the next hour. The weighted counting is
 therefore enforced, at least per hour. Consequence for the free tier: one African tile
-(3 years) costs ~157 calls, i.e. ~25 tiles per day at the default budget, ~490 days
+(3 years) costs ~157 calls, i.e. ~57 tiles per day at the default budget, ~220 days
 for all of Africa. An API key (`OPEN_METEO_API_KEY`, customer API) with a matching
 `--calls-per-day` is the realistic way to finish within weeks.
 

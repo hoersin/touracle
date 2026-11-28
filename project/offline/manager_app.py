@@ -1176,8 +1176,8 @@ def api_region_start(slug: str):
            "--budget-per-minute", str(max(1.0, _safe_float(payload.get("budget_per_minute"), 20.0))),
            "--budget-per-hour", str(max(1, _safe_int(payload.get("budget_per_hour"), 900))),
            "--budget-per-day", str(max(1, _safe_int(payload.get("budget_per_day"), 4000))),
-           "--calls-per-hour", str(max(1.0, _safe_float(payload.get("calls_per_hour"), 2000.0))),
-           "--calls-per-day", str(max(1.0, _safe_float(payload.get("calls_per_day"), 4000.0)))]
+           "--calls-per-hour", str(max(1.0, _safe_float(payload.get("calls_per_hour"), 4500.0))),
+           "--calls-per-day", str(max(1.0, _safe_float(payload.get("calls_per_day"), 9000.0)))]
     if _safe_int(payload.get("max_tiles"), 0) > 0:
         cmd += ["--max-tiles", str(_safe_int(payload.get("max_tiles"), 0))]
     if bool(payload.get("retry_errors")):

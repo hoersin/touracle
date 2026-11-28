@@ -517,7 +517,7 @@ def test_manager_region_endpoints_start_detached_and_stop_gracefully(tmp_path, m
     cmd, kw = started[0]
     assert cmd[1].endswith('region_job.py') and '--region' in cmd and 'africa' in cmd
     assert cmd[cmd.index('--budget-per-minute') + 1] == '15.0' and cmd[cmd.index('--years') + 1] == '2023,2024,2025'
-    assert cmd[cmd.index('--calls-per-day') + 1] == '4000.0'                         # 40% of the free daily limit
+    assert cmd[cmd.index('--calls-per-day') + 1] == '9000.0'                         # 90% of the free daily limit
     assert kw.get('start_new_session') is True                                     # survives the manager/browser
     r = client.post('/api/regions/africa/stop')
     assert r.status_code == 200
