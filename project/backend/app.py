@@ -2524,6 +2524,36 @@ def _hybrid_current_year_historical_spec(selected_mode: str, assigned_date: Any 
     return None
 
 
+_LAND_MASK_MAX_POINTS = 8000
+
+
+@app.route('/api/land_mask', methods=['POST'])
+def api_land_mask():
+    """Land / water flag per point (GLOBE 1 km land mask, package global-land-mask).
+
+    Read-only helper for the TourBook PDF: route stretches over water are ferries or
+    bridges. Body: {"points": [[lat, lon], ...]} (at most 8000 points).
+    """
+    payload = request.get_json(silent=True) or {}
+    points = payload.get('points')
+    if not isinstance(points, list) or len(points) > _LAND_MASK_MAX_POINTS:
+        return jsonify({'error': 'points must be a list of at most %d [lat, lon] pairs' % _LAND_MASK_MAX_POINTS}), 400
+    try:
+        lats = [float(p[0]) for p in points]
+        lons = [float(p[1]) for p in points]
+    except Exception:
+        return jsonify({'error': 'invalid point'}), 400
+    if any(not (-90.0 <= la <= 90.0) or not (-180.0 <= lo <= 180.0) for la, lo in zip(lats, lons)):
+        return jsonify({'error': 'point out of range'}), 400
+    try:
+        from global_land_mask import globe  # type: ignore
+    except Exception:
+        return jsonify({'error': 'land_mask_unavailable'}), 503
+    import numpy as _np
+    flags = globe.is_land(_np.asarray(lats, dtype=float), _np.asarray(lons, dtype=float)) if lats else []
+    return jsonify({'land': [bool(v) for v in flags], 'source': 'GLOBE 1 km land mask (global-land-mask)'})
+
+
 @app.route('/api/location_label')
 def api_location_label():
     try:
