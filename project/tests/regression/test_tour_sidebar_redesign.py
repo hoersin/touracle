@@ -101,6 +101,8 @@ def test_tourbook_exports_work_without_gpx_export(export_tour, item):
     page.click('.wm-menu[data-menu="export"] .wm-menu-btn')
     with page.expect_download(timeout=30000) as dl:
         page.click(f'#{item}')
+        if 'Pdf' in item:                     # the PDF asks for its sections first
+            page.click('.wm-tourbook-pdf-create')
     name = dl.value.suggested_filename
     assert name.endswith('.pdf' if 'Pdf' in item else '.xlsx'), name
     assert dl.value.path().stat().st_size > 5000

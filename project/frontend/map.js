@@ -3940,7 +3940,356 @@
     }
   }
 
-  function _tourPlanExportPdf() {
+  // ---------------------------------------------------------------------------
+  // TourBook PDF: data collection.
+  // The PDF generator (frontend/tourbook/*.js) never reads app state itself; this
+  // function gathers the one TourBook of the active tour into a plain, serialisable
+  // input object (same rows as the Excel/CSV export, plus the route geometry, the
+  // elevation series and the per-stage weather the app already shows).
+  // ---------------------------------------------------------------------------
+  function _tourBookDownsample(xs, ys, maxPoints) {
+    const n = Math.min(xs.length, ys.length);
+    if (n <= maxPoints) return { x: xs.slice(0, n), y: ys.slice(0, n) };
+    // Keep the extremes of every bucket so peaks and valleys survive.
+    const buckets = Math.max(2, Math.floor(maxPoints / 2));
+    const size = n / buckets;
+    const ox = [], oy = [];
+    for (let b = 0; b < buckets; b++) {
+      const i0 = Math.floor(b * size), i1 = Math.min(n, Math.floor((b + 1) * size));
+      let lo = -1, hi = -1;
+      for (let i = i0; i < i1; i++) {
+        const v = Number(ys[i]);
+        if (!Number.isFinite(v)) continue;
+        if (lo < 0 || v < Number(ys[lo])) lo = i;
+        if (hi < 0 || v > Number(ys[hi])) hi = i;
+      }
+      for (const i of (lo <= hi ? [lo, hi] : [hi, lo])) {
+        if (i >= 0 && (ox.length === 0 || ox[ox.length - 1] !== Number(xs[i]))) { ox.push(Number(xs[i])); oy.push(Number(ys[i])); }
+      }
+    }
+    return { x: ox, y: oy };
+  }
+
+  function _tourBookElevationSeries() {
+    const p = LAST_PROFILE;
+    if (!p) return null;
+    const source = (p.elevation_source && typeof p.elevation_source === 'object') ? p.elevation_source : null;
+    const hasSource = !!(source && Array.isArray(source.dist_km) && Array.isArray(source.elev_m) && source.dist_km.length === source.elev_m.length && source.dist_km.length >= 2);
+    const dist = hasSource ? source.dist_km : (Array.isArray(p.sampled_dist_km) ? p.sampled_dist_km : []);
+    const elev = hasSource ? source.elev_m : (Array.isArray(p.elev_m) ? p.elev_m : []);
+    if (dist.length < 2 || dist.length !== elev.length) return null;
+    // Same distance axis as the stage statistics (_roadbookElevationGain).
+    const routeLen = Array.isArray(ROUTE_CUM_DISTS) && ROUTE_CUM_DISTS.length >= 2 ? Number(ROUTE_CUM_DISTS[ROUTE_CUM_DISTS.length - 1] || 0) : 0;
+    const profileLen = Number(dist[dist.length - 1] || 0);
+    const scale = (!hasSource && routeLen > 0 && profileLen > 0) ? routeLen / profileLen : 1;
+    const xs = dist.map((d) => Number(d) * scale);
+    const ys = elev.map((e) => (Number.isFinite(Number(e)) ? Number(e) : NaN));
+    const ds = _tourBookDownsample(xs, ys, 2400);
+    return { distKm: ds.x, elevM: ds.y, source: hasSource ? 'elevation_source' : 'sampled_profile', points: dist.length };
+  }
+
+  function _tourBookRouteGeometry() {
+    if (!Array.isArray(ROUTE_COORDS) || ROUTE_COORDS.length < 2) return null;
+    const cum = Array.isArray(ROUTE_CUM_DISTS) && ROUTE_CUM_DISTS.length === ROUTE_COORDS.length ? ROUTE_CUM_DISTS : null;
+    const step = Math.max(1, Math.floor(ROUTE_COORDS.length / 4000));
+    const coords = [], km = [];
+    for (let i = 0; i < ROUTE_COORDS.length; i += step) {
+      const c = ROUTE_COORDS[i];
+      coords.push([Number(c[0]), Number(c[1])]);
+      km.push(cum ? Number(cum[i]) : null);
+    }
+    const last = ROUTE_COORDS[ROUTE_COORDS.length - 1];
+    if (coords[coords.length - 1][0] !== Number(last[0]) || coords[coords.length - 1][1] !== Number(last[1])) {
+      coords.push([Number(last[0]), Number(last[1])]);
+      km.push(cum ? Number(cum[cum.length - 1]) : null);
+    }
+    return { coords, km, totalKm: cum ? Number(cum[cum.length - 1]) : null };
+  }
+
+  // Typical daytime temperature range of a stage: mean 25th / 75th percentile of the
+  // weather samples the app holds for that stage (only when the backend sent them).
+  function _tourBookStageTempRange(startKm, endKm) {
+    try {
+      const pts = Array.isArray(OVERLAY_POINTS) ? OVERLAY_POINTS : [];
+      const lows = [], highs = [];
+      for (const pt of pts) {
+        const d = Number(pt && pt.dist);
+        if (!Number.isFinite(d) || d < startKm || d > endKm) continue;
+        const lo = _finiteOrNull(pt.temp_day_p25 !== undefined ? pt.temp_day_p25 : pt.temp_hist_p25);
+        const hi = _finiteOrNull(pt.temp_day_p75 !== undefined ? pt.temp_day_p75 : pt.temp_hist_p75);
+        if (Number.isFinite(lo) && Number.isFinite(hi)) { lows.push(lo); highs.push(hi); }
+      }
+      if (!lows.length) return null;
+      const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+      return { low: mean(lows), high: mean(highs), samples: lows.length };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function _tourBookCountryCode(label) {
+    const m = String(label || '').match(/(?:,\s*|\()([A-Z]{2})\)?\s*$/);
+    return m ? m[1] : '';
+  }
+
+  async function _tourBookResolveCountries(route) {
+    // Countries along the route from the backend's offline reverse geocoder
+    // (every ~25 km); stage-end labels are the fallback.
+    const out = new Map();
+    try {
+      if (!route || !Array.isArray(route.coords) || !route.totalKm) return out;
+      const n = Math.min(160, Math.max(8, Math.round(route.totalKm / 25)));
+      const idxs = [];
+      for (let k = 0; k <= n; k++) idxs.push(Math.round((k / n) * (route.coords.length - 1)));
+      const results = await Promise.all(idxs.map(async (i) => {
+        const [lon, lat] = route.coords[i];
+        try {
+          const r = await fetch(`/api/location_label?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, { cache: 'force-cache' });
+          if (!r.ok) return null;
+          const j = await r.json();
+          return { code: String(j && j.location_country || '').toUpperCase(), lat, lon, km: route.km[i] };
+        } catch (_) { return null; }
+      }));
+      for (const r of results) {
+        if (!r || !/^[A-Z]{2}$/.test(r.code)) continue;
+        if (!out.has(r.code)) out.set(r.code, { code: r.code, samples: [] });
+        out.get(r.code).samples.push([r.lon, r.lat, r.km]);
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  // Land / water flag every 0.5 km along the route (backend land mask): stretches over
+  // water are ferries or bridges. Null when the mask is unavailable.
+  async function _tourBookLandMask(route) {
+    try {
+      if (!route || !Array.isArray(route.coords) || !(route.totalKm > 0) || !route.km.every((v) => Number.isFinite(Number(v)))) return null;
+      const stepKm = Math.max(0.5, route.totalKm / 7500);
+      const pts = [];
+      let j = 0;
+      for (let km = 0; km <= route.totalKm + 1e-9; km += stepKm) {
+        while (j < route.km.length - 2 && route.km[j + 1] < km) j++;
+        const a = route.km[j], b = route.km[j + 1];
+        const t = b > a ? Math.max(0, Math.min(1, (km - a) / (b - a))) : 0;
+        const [lon1, lat1] = route.coords[j], [lon2, lat2] = route.coords[j + 1];
+        pts.push([lat1 + (lat2 - lat1) * t, lon1 + (lon2 - lon1) * t]);
+      }
+      const ask = async (points) => {
+        const r = await fetch('/api/land_mask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ points }) });
+        if (!r.ok) return null;
+        const j2 = await r.json();
+        return j2 && Array.isArray(j2.land) && j2.land.length === points.length ? j2 : null;
+      };
+      const first = await ask(pts);
+      if (!first) return null;
+      const land = first.land.map(Boolean);
+      // Water samples: is there water 0.8 km to both sides as well? A ferry or bridge
+      // has open water around it; a beach or shore road has land on one side.
+      const idx = [];
+      land.forEach((isLand, i) => { if (!isLand) idx.push(i); });
+      const open = new Array(land.length).fill(false);
+      if (idx.length) {
+        const side = [];
+        for (const i of idx) {
+          const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+          const kx = Math.cos((pts[i][0] * Math.PI) / 180);
+          let dx = (b[1] - a[1]) * kx, dy = b[0] - a[0];
+          const len = Math.hypot(dx, dy) || 1;
+          dx /= len; dy /= len;
+          const off = 0.8 / 111.32;
+          side.push([pts[i][0] + dx * off, pts[i][1] - (dy * off) / kx], [pts[i][0] - dx * off, pts[i][1] + (dy * off) / kx]);
+        }
+        for (let c = 0; c < side.length; c += 7000) {
+          const part = await ask(side.slice(c, c + 7000));
+          if (!part) return null;
+          part.land.forEach((v, k) => {
+            const n = (c + k) >> 1;
+            if ((c + k) % 2 === 0) open[idx[n]] = !v; else open[idx[n]] = open[idx[n]] && !v;
+          });
+        }
+      }
+      return { stepKm, land, open, source: String(first.source || '') };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function _tourBookLandGeometry(bbox) {
+    // Natural Earth land polygons already shipped with the app (coastlines only).
+    try {
+      if (!bbox) return null;
+      const inEurope = bbox.minLon > -32 && bbox.maxLon < 70 && bbox.minLat > 25 && bbox.maxLat < 82;
+      const url = inEurope ? '/frontend/ne_10m_land_europe.geojson' : '/ne_50m_land.geojson';
+      const r = await fetch(url, { cache: 'force-cache' });
+      if (!r.ok) return null;
+      const gj = await r.json();
+      const rings = [];
+      const keep = (ring) => {
+        let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+        for (const p of ring) { if (p[0] < a) a = p[0]; if (p[0] > b) b = p[0]; if (p[1] < c) c = p[1]; if (p[1] > d) d = p[1]; }
+        return !(b < bbox.minLon || a > bbox.maxLon || d < bbox.minLat || c > bbox.maxLat);
+      };
+      for (const f of (gj && gj.features) || []) {
+        const g = f && f.geometry;
+        if (!g) continue;
+        const polys = g.type === 'Polygon' ? [g.coordinates] : (g.type === 'MultiPolygon' ? g.coordinates : []);
+        for (const poly of polys) {
+          if (poly && poly[0] && keep(poly[0])) rings.push(poly[0]);
+        }
+      }
+      return { source: url.replace(/^.*\//, ''), rings };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function _tourBookCollectInput(options = {}) {
+    const rows = _tourPlanExportRows();
+    if (!rows.length) return null;
+    const summary = _tourPlanExportSummary(rows);
+    const model = ROADBOOK_CACHE && Array.isArray(ROADBOOK_CACHE.days) ? ROADBOOK_CACHE : _roadbookBuild(LAST_PROFILE || null);
+    const planDays = Array.isArray(model && model.days) ? model.days : [];
+    const byKey = new Map(planDays.map((d) => [String(d && d.key || ''), d]));
+    const daySummaries = Array.isArray(LAST_TOUR_DAY_SUMMARIES) ? LAST_TOUR_DAY_SUMMARIES : [];
+    const route = _tourBookRouteGeometry();
+    let cumKm = 0, cumGain = 0;
+    const days = rows.map((row, i) => {
+      const day = planDays[i] || {};
+      const isRide = !row.isRestDay;
+      const weather = day && day.weather && typeof day.weather === 'object' ? day.weather : {};
+      const summaryEntry = isRide && Number.isFinite(Number(day.rideIdx)) ? (_tourBackendDaySummary(Number(day.rideIdx)) || null) : null;
+      const range = isRide ? _tourBookStageTempRange(Number(day.startKm), Number(day.endKm)) : null;
+      const startLL = routeLatLngAtDistanceKm(Number(day.startKm) || 0);
+      const endLL = routeLatLngAtDistanceKm(Number(day.endKm) || 0);
+      const overnight = _overnightStopsForStage(String(day.key || '')).map((s) => ({
+        name: String(s.name || ''), type: String(s.type || ''), status: String(s.status || ''),
+        address: s.address ? String(s.address) : '', phone: s.phone ? String(s.phone) : '',
+        website: s.website ? String(s.website) : '', notes: String(s.notes || ''),
+      }));
+      return {
+        key: String(day.key || `day-${i}`),
+        number: row.dayNumber,
+        type: isRide ? 'ride' : 'rest',
+        dateIso: row.dateIso,
+        start: row.stageStart,
+        end: row.stageDestination,
+        startKm: Number(day.startKm) || 0,
+        endKm: Number(day.endKm) || 0,
+        startLatLon: startLL ? [startLL.lat, startLL.lng] : null,
+        endLatLon: endLL ? [endLL.lat, endLL.lng] : null,
+        // Unrounded TourBook values (the export rows are rounded for the tables).
+        distanceKm: isRide ? Number(day.distanceKm) || 0 : 0,
+        gainM: isRide ? Number(day.elevationGainM) || 0 : 0,
+        cumulativeKm: (cumKm += isRide ? Number(day.distanceKm) || 0 : 0),
+        cumulativeGainM: (cumGain += isRide ? Number(day.elevationGainM) || 0 : 0),
+        tempC: row.temperatureC,
+        tempLowC: range ? range.low : null,
+        tempHighC: range ? range.high : null,
+        rainMm: row.rainMm,
+        icon: weather && weather.hasData ? String(weather.iconClass || '') : '',
+        lucky: typeof weather.lucky === 'boolean' ? weather.lucky : null,
+        windMs: summaryEntry ? _finiteOrNull(summaryEntry.wind_mean) : null,
+        windEffect: summaryEntry ? _finiteOrNull(summaryEntry.eff_mean) : null,
+        notes: row.notes,
+        overnight,
+      };
+    });
+    const bbox = (() => {
+      if (!route) return null;
+      let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+      for (const [lon, lat] of route.coords) {
+        if (lon < minLon) minLon = lon; if (lon > maxLon) maxLon = lon;
+        if (lat < minLat) minLat = lat; if (lat > maxLat) maxLat = lat;
+      }
+      // Generous: the cover map extends well beyond the route.
+      const padLon = Math.max(2, (maxLon - minLon) * 1.2), padLat = Math.max(1.2, (maxLat - minLat) * 0.6);
+      return { minLon: minLon - padLon, maxLon: maxLon + padLon, minLat: minLat - padLat, maxLat: maxLat + padLat };
+    })();
+    const [countryMap, land, landMask] = await Promise.all([
+      options.skipCountries ? Promise.resolve(new Map()) : _tourBookResolveCountries(route),
+      options.skipLand ? Promise.resolve(null) : _tourBookLandGeometry(bbox),
+      options.skipLand ? Promise.resolve(null) : _tourBookLandMask(route),
+    ]);
+    if (!countryMap.size) {
+      for (const d of days) {
+        for (const [label, ll] of [[d.start, d.startLatLon], [d.end, d.endLatLon]]) {
+          const code = _tourBookCountryCode(label);
+          if (!code) continue;
+          if (!countryMap.has(code)) countryMap.set(code, { code, samples: [] });
+          if (ll) countryMap.get(code).samples.push([ll[1], ll[0], null]);
+        }
+      }
+    }
+    const mode = _normalizeWeatherMode(WEATHER_CONTEXT && WEATHER_CONTEXT.mode);
+    // Climate basis as reported by the weather samples themselves (first / last year).
+    const years = (() => {
+      let y0 = Infinity, y1 = -Infinity;
+      for (const pt of (Array.isArray(OVERLAY_POINTS) ? OVERLAY_POINTS : [])) {
+        const a = Number(pt && pt.yearsStart), b = Number(pt && pt.yearsEnd);
+        if (Number.isFinite(a) && a < y0) y0 = a;
+        if (Number.isFinite(b) && b > y1) y1 = b;
+      }
+      return Number.isFinite(y0) && Number.isFinite(y1) ? [y0, y1] : [];
+    })();
+    return {
+      schema: 'touracle-tourbook-input',
+      version: 1,
+      title: summary.title,
+      dateFrom: rows[0] && rows[0].dateIso || '',
+      dateTo: rows[rows.length - 1] && rows[rows.length - 1].dateIso || '',
+      rideDays: summary.rideDays,
+      restDays: summary.restDays,
+      totalDistanceKm: summary.totalDistanceKm,
+      totalGainM: summary.totalElevationHm,
+      routeLengthKm: route && route.totalKm,
+      // Total ascent of the original GPX elevation series (backend diagnostics).
+      routeAscentM: (() => {
+        try {
+          const st = (LAST_PROFILE && LAST_PROFILE.elevation_diagnostics && LAST_PROFILE.elevation_diagnostics.stages) || [];
+          const src = st.find((x) => String(x && x.key) === 'original_gpx');
+          return src && Number.isFinite(Number(src.ascent_m)) ? Number(src.ascent_m) : null;
+        } catch (_) { return null; }
+      })(),
+      weather: {
+        mode,
+        label: _tourExportWeatherModeLabel(WEATHER_CONTEXT && WEATHER_CONTEXT.mode),
+        year: mode === 'historical-year' && WEATHER_CONTEXT ? WEATHER_CONTEXT.historicalYear : null,
+        years: mode === 'historical-median' ? years : [],
+      },
+      days,
+      route,
+      elevation: _tourBookElevationSeries(),
+      countries: Array.from(countryMap.values()),
+      land: land ? { ...land, bbox } : null,
+      landMask,
+      exportedAt: new Date().toISOString(),
+      sourceFile: summary.technicalFileName,
+    };
+  }
+
+  // Test / diagnostics hook: the collected TourBook input and the generated PDF bytes.
+  try {
+    window.__WM_TOURBOOK_PDF__ = {
+      collectInput: (opts) => _tourBookCollectInput(opts || {}),
+      // Renders without downloading; returns the PDF as base64 plus layout facts.
+      render: async (opts = {}) => {
+        const r = await _tourBookPdfRender(opts.sections || _tourBookPdfSections(), { now: opts.now });
+        if (!r) return null;
+        const uri = r.doc.output('datauristring');
+        return {
+          base64: uri.slice(uri.indexOf(',') + 1),
+          pages: r.pages, modules: r.modules, checks: r.model.checks, placements: r.placements,
+          days: r.model.days.map((d) => ({ number: d.number, ride: d.ride, notes: d.notes, distanceKm: d.distanceKm, gainM: d.gainM, waterKm: d.waterKm || 0 })),
+          totals: r.model.totals, equalSplit: r.model.equalSplit,
+          water: r.model.water.map((w) => ({ fromKm: w.fromKm, toKm: w.toKm, lengthKm: w.lengthKm })),
+          fileName: _tourBookPdfFileName(),
+        };
+      },
+    };
+  } catch (_) {}
+
+  // Previous single-table PDF; kept as the fallback when the TourBook generator fails.
+  function _tourPlanExportPdfLegacy() {
   const lang = (() => { try { return window.WM_I18N ? window.WM_I18N.getLanguage() : 'en'; } catch (_) { return 'en'; } })();
   EXPORT_LANG = (lang === 'zh-CN') ? 'en' : null;
   try {
@@ -3948,6 +4297,164 @@
   } finally {
     EXPORT_LANG = null;
   }
+  }
+
+  // ---------------------------------------------------------------------------
+  // TourBook PDF (frontend/tourbook/*): section dialog, rendering, download.
+  // ---------------------------------------------------------------------------
+  const TOURBOOK_PDF_SECTIONS_KEY = 'wm_tourbook_pdf_sections_v1';
+
+  function _tourBookPdfAvailable() {
+    return !!(window.TouracleTourBook && typeof window.TouracleTourBook.render === 'function' && window.jspdf && window.jspdf.jsPDF);
+  }
+
+  function _tourBookPdfSections() {
+    const all = _tourBookPdfAvailable() ? window.TouracleTourBook.SECTIONS().map((s) => s.id) : [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(TOURBOOK_PDF_SECTIONS_KEY) || 'null');
+      if (Array.isArray(saved)) {
+        const picked = all.filter((id) => saved.includes(id));
+        if (picked.length) return picked;
+      }
+    } catch (_) {}
+    return all;
+  }
+
+  async function _tourBookPdfRender(sections, opts = {}) {
+    const lang = (() => { try { return window.WM_I18N ? window.WM_I18N.getLanguage() : 'en'; } catch (_) { return 'en'; } })();
+    // The embedded font has no CJK glyphs: a Chinese UI exports the PDF in English.
+    EXPORT_LANG = (lang === 'zh-CN') ? 'en' : null;
+    try {
+      const input = await _tourBookCollectInput();
+      if (!input) return null;
+      let fonts = null;
+      try { fonts = await window.TouracleTourBook.loadFonts(); } catch (e) {
+        _diagLog('WARNING', 'Export', `TourBook PDF fonts unavailable, using Helvetica: ${e && e.message ? e.message : e}`);
+      }
+      const result = await window.TouracleTourBook.render(input, {
+        jsPDF: window.jspdf.jsPDF,
+        t: (key, params) => _exportT(key, params),
+        locale: _exportLocale(),
+        sections,
+        fonts,
+        now: opts.now || null,
+      });
+      return { ...result, input };
+    } finally {
+      EXPORT_LANG = null;
+    }
+  }
+
+  function _tourBookPdfFileName() {
+    const rows = _tourPlanExportRows();
+    const summary = _tourPlanExportSummary(rows);
+    return `${String(summary.title || TOUR_EXPORT_STRINGS.fallbackTitle).replace(/\s+/g, '_')}.pdf`;
+  }
+
+  function _tourBookPdfEnsureDialog() {
+    if (window.__WM_TOURBOOK_PDF_DIALOG__) return window.__WM_TOURBOOK_PDF_DIALOG__;
+    const root = document.createElement('div');
+    root.className = 'wm-tourbook-pdf-dialog';
+    root.setAttribute('hidden', 'hidden');
+    root.innerHTML = `
+      <div class="wm-tourbook-pdf-dialog-card" role="dialog" aria-modal="true" aria-labelledby="wmTourbookPdfTitle">
+        <h4 id="wmTourbookPdfTitle"></h4>
+        <p class="wm-tourbook-pdf-dialog-copy" data-role="intro"></p>
+        <div class="wm-tourbook-pdf-sections" data-role="sections"></div>
+        <p class="wm-tourbook-pdf-dialog-note" data-role="note" hidden></p>
+        <div class="wm-tourbook-pdf-dialog-actions">
+          <button type="button" data-role="cancel"></button>
+          <button type="button" data-role="create" class="wm-tourbook-pdf-create"></button>
+        </div>
+      </div>`;
+    document.body.appendChild(root);
+    const q = (r) => root.querySelector(`[data-role="${r}"]`);
+    const dialog = {
+      root,
+      resolve: null,
+      fill() {
+        root.querySelector('h4').textContent = i18nT('pdf.dialog.title');
+        q('intro').textContent = i18nT('pdf.dialog.intro');
+        q('cancel').textContent = i18nT('pdf.dialog.cancel');
+        q('create').textContent = i18nT('pdf.dialog.create');
+        const lang = (() => { try { return window.WM_I18N.getLanguage(); } catch (_) { return 'en'; } })();
+        q('note').hidden = lang !== 'zh-CN';
+        q('note').textContent = i18nT('pdf.dialog.langNote');
+        const chosen = new Set(_tourBookPdfSections());
+        const list = q('sections');
+        list.innerHTML = '';
+        for (const sec of window.TouracleTourBook.SECTIONS()) {
+          const label = document.createElement('label');
+          label.className = 'wm-tourbook-pdf-section';
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          box.value = sec.id;
+          box.checked = chosen.has(sec.id);
+          const text = document.createElement('span');
+          const title = document.createElement('strong');
+          title.textContent = i18nT(sec.labelKey);
+          const desc = document.createElement('small');
+          desc.textContent = i18nT(`pdf.dialog.desc.${sec.id}`);
+          text.append(title, desc);
+          label.append(box, text);
+          list.appendChild(label);
+        }
+        const sync = () => { q('create').disabled = !list.querySelector('input:checked'); };
+        list.addEventListener('change', sync);
+        sync();
+      },
+      open() {
+        dialog.fill();
+        root.removeAttribute('hidden');
+        try { q('create').focus(); } catch (_) {}
+        return new Promise((resolve) => { dialog.resolve = resolve; });
+      },
+      close(value) {
+        root.setAttribute('hidden', 'hidden');
+        const r = dialog.resolve;
+        dialog.resolve = null;
+        if (r) r(value);
+      },
+    };
+    q('cancel').addEventListener('click', () => dialog.close(null));
+    q('create').addEventListener('click', () => {
+      const ids = Array.from(root.querySelectorAll('input[type=checkbox]:checked')).map((b) => b.value);
+      dialog.close(ids.length ? ids : null);
+    });
+    root.addEventListener('click', (e) => { if (e.target === root) dialog.close(null); });
+    root.addEventListener('keydown', (e) => { if (e.key === 'Escape') dialog.close(null); });
+    window.__WM_TOURBOOK_PDF_DIALOG__ = dialog;
+    return dialog;
+  }
+
+  async function _tourPlanExportPdf() {
+    if (!_tourPlanExportRows().length) {
+      alert(TOUR_EXPORT_STRINGS.noData);
+      return;
+    }
+    if (!_tourBookPdfAvailable()) {
+      _tourPlanExportPdfLegacy();
+      return;
+    }
+    const sections = await _tourBookPdfEnsureDialog().open();
+    if (!sections) return;
+    try { localStorage.setItem(TOURBOOK_PDF_SECTIONS_KEY, JSON.stringify(sections)); } catch (_) {}
+    const prevStatus = sseStatus ? String(sseStatus.textContent || '') : '';
+    try {
+      if (sseStatus) sseStatus.textContent = i18nT('pdf.dialog.creating');
+      const result = await _tourBookPdfRender(sections);
+      if (!result) {
+        alert(TOUR_EXPORT_STRINGS.noData);
+        return;
+      }
+      result.doc.save(_tourBookPdfFileName());
+    } catch (e) {
+      _diagLog('ERROR', 'Export', `TourBook PDF failed, using the table PDF: ${e && e.message ? e.message : e}`);
+      try { console.error(e); } catch (_) {}
+      _tourPlanExportPdfLegacy();
+    } finally {
+      if (sseStatus) sseStatus.textContent = prevStatus;
+    }
   }
   
   function _tourPlanExportPdfInner() {

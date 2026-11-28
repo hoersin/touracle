@@ -20,7 +20,9 @@ Available file actions:
 - Save Tour
 - Save Tour As
 - Import GPX
-- Export TourBook (Excel/PDF)
+- Export TourBook (Excel/PDF). The PDF is a designed TourBook: cover with route map and key
+  figures, the daily stages with profiles, weather and notes, a large route map, climate
+  report, terrain & difficulty and a travel journal. A dialog lets you choose the sections.
 
 ## Tour Planning (route mode)
 ### 1) Start

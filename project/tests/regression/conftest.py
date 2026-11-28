@@ -208,6 +208,7 @@ class TourPage:
 def ui(server, chromium):
     ctx = chromium.new_context(viewport={'width': 1600, 'height': 1000})
     leaflet = (HERE / 'vendor' / 'leaflet-1.9.4.js').read_text(encoding='utf-8')
+    jspdf = (HERE / 'vendor' / 'jspdf-2.5.1.umd.min.js').read_text(encoding='utf-8')
 
     def route(r):
         url = r.request.url
@@ -215,6 +216,8 @@ def ui(server, chromium):
             r.continue_()
         elif 'leaflet' in url and url.endswith('.js'):
             r.fulfill(body=leaflet, content_type='text/javascript')
+        elif url.endswith('/jspdf.umd.min.js'):
+            r.fulfill(body=jspdf, content_type='text/javascript')
         else:
             r.abort()
 

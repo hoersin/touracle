@@ -10,6 +10,7 @@ Location: `project/frontend/`
 - `profile.js` / `profile_hover_utils.js` / `profile_zoom.js`: elevation profile canvas and interactions
 - `sidebar.js`: sidebar collapse/resize, preference bindings
 - `temperature_scale.js`: colour-scale definitions
+- `tourbook/`: the TourBook PDF generator (see *TourBook PDF* below)
 
 Core frontend responsibilities:
 - render base maps (Leaflet; switches to Carto Light in Climatic Map mode)
@@ -85,6 +86,31 @@ This provides a precomputed, restart-safe SQLite dataset so the Climatic Map can
 4. Backend returns tile centers + climatology stats for the viewport
 5. Frontend interpolates/visualizes the layer in the map view
 
+### TourBook PDF
+The PDF is generated in the browser from the one TourBook of the tour (no second data model,
+no GPX export needed). `map.js` (`_tourBookCollectInput`) gathers a plain input object: the
+TourBook rows (the same values as the Excel/CSV export, unrounded), route geometry, the
+elevation series, per-stage weather, overnight stops, countries along the route
+(`/api/location_label`), Natural Earth coastlines and a land/water mask along the route
+(`POST /api/land_mask`, GLOBE 1 km). The generator in `frontend/tourbook/` is split into:
+
+1. `tourbook_model.js` — data preparation (pure): totals and consistency checks against the
+   route, derived descent, climbs, gradient / altitude distributions, water crossings
+   (ferry or bridge), climate summary, highlights.
+2. `tourbook_layout.js` — theme tokens (A4 grid, colours, type scale), text wrapping and the
+   page flow (a block is placed only when it fits; running headers on new pages).
+3. `tourbook_components.js` — vector components: route map, elevation and climate charts,
+   mini profiles, weather symbols, KPI tiles, bars, ruled note lines.
+4. `tourbook_pages.js` — page modules registered in order: overview, roadbook, map,
+   climate, terrain, journal. A new section is one more `register({ id, labelKey,
+   available(model), render(ctx) })`.
+5. `tourbook_pdf.js` — rendering: fonts (Inter, SIL OFL, `frontend/fonts/`), formatting,
+   modules, footers, document properties.
+
+The export dialog lets the user pick sections (stored in `localStorage`). Texts are
+i18n keys `pdf.*`; a Chinese UI exports in English because the embedded font has no CJK
+glyphs. If the generator fails, the previous single-table PDF is used as a fallback.
+
 ## Caching and persistence
 - Uploaded GPX files: `project/data/uploaded_*.gpx`
 - Session state: `project/data/session_state.json`
@@ -101,7 +127,7 @@ This provides a precomputed, restart-safe SQLite dataset so the Climatic Map can
 |---|---|
 | Backend | Python 3.11+, Flask, pandas, gpxpy, numpy, sqlite3 |
 | Frontend | Vanilla JS + Leaflet 1.9.4, Canvas 2D (profile / glyphs) |
-| Export | xlsx-js-style 1.2.0 (Excel), jsPDF + jsPDF-autoTable (PDF) |
+| Export | xlsx-js-style 1.2.0 (Excel), jsPDF 2.5.1 (TourBook PDF; autoTable for the fallback table PDF) |
 | Testing | pytest; 40+ snapshot + SSE + integration tests |
 | Packaging | PyInstaller Windows EXE via GitHub Actions |
 
