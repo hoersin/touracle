@@ -23,10 +23,39 @@
     const doc = ctx.doc;
     if (!_gs.has(doc)) _gs.set(doc, {});
     const cache = _gs.get(doc);
-    const k = String(Math.round(a * 100));
+    const k = String(Math.round(a * 10000));
     if (!cache[k]) cache[k] = new doc.GState({ opacity: a, 'stroke-opacity': a });
     doc.setGState(cache[k]);
   }
+  /** Linear fade of one colour from opacity `a0` to 0 as a PNG with alpha (drawn on a
+   *  canvas), stretched over the box: smooth in every viewer. dir 'right' or 'up'.
+   *  Returns false without a canvas (the caller then uses stepped panels). */
+  function fade(ctx, box, colorName, a0, dir, ease = 1.6) {
+    try {
+      const doc = root.document;
+      if (!doc || !doc.createElement) return false;
+      const n = 512;
+      const cv = doc.createElement('canvas');
+      cv.width = dir === 'up' ? 1 : n;
+      cv.height = dir === 'up' ? n : 1;
+      const g = cv.getContext('2d');
+      const hex = c(ctx, colorName).replace('#', '');
+      const [r, gg, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      const img = g.createImageData(cv.width, cv.height);
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1);                          // 0 at the opaque edge
+        const a = a0 * Math.pow(1 - t, ease);
+        const k = (dir === 'up' ? n - 1 - i : i) * 4;
+        img.data[k] = r; img.data[k + 1] = gg; img.data[k + 2] = b; img.data[k + 3] = Math.round(a * 255);
+      }
+      g.putImageData(img, 0, 0);
+      ctx.doc.addImage(cv.toDataURL('image/png'), 'PNG', box.x, box.y, box.w, box.h, `fade-${colorName}-${dir}-${a0}-${ease}`, 'FAST');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function dash(ctx, pattern) { ctx.doc.setLineDashPattern(pattern || [], 0); }
 
   function path(ctx, pts, closed) {
@@ -771,7 +800,7 @@
   }
 
   NS.components = {
-    c, fillC, drawC, alpha, dash, path, clip, simplify, ticks, niceStep,
+    c, fillC, drawC, alpha, fade, dash, path, clip, simplify, ticks, niceStep,
     icon, weatherIcon, sectionTitle, kpi, pill, mapView, projection, haloText,
     elevationChart, climateChart, legend, miniProfile, bars, ruledLines,
   };

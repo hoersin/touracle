@@ -58,8 +58,12 @@
       const W = th.page.w;
       const heroH = 92;
       const hero = { x: 0, y: 0, w: W, h: heroH };
-      // Hero: the real route on a dark map; without route geometry a plain panel.
-      if (m.route) {
+      // Hero: a cover photo when one was chosen, else the real route on a dark map,
+      // else a plain panel.
+      const photo = ctx.cover && ctx.cover.data ? ctx.cover : null;
+      if (photo) {
+        coverPhoto(ctx, hero, photo);
+      } else if (m.route) {
         C.mapView(ctx, hero, m, {
           style: 'hero', focus: { x: 96, y: 9, w: W - 96 - 9, h: heroH - 18 },
           stageMarkers: 'dots', labels: 'ends', countries: true,
@@ -70,13 +74,17 @@
         doc.rect(hero.x, hero.y, hero.w, hero.h, 'F');
       }
       // Legibility scrim behind the title block (left edge, fading out).
-      const steps = 24;
-      for (let i = 0; i < steps; i++) {
-        C.alpha(ctx, 0.82 * (1 - i / steps));
+      // Fade from the left edge behind the title: a gradient image, or nested
+      // translucent panels (no seams) when no canvas is available.
+      const span = photo ? 135 : 112;
+      if (!C.fade(ctx, { x: 0, y: 0, w: span, h: heroH }, 'heroSea', photo ? 0.9 : 0.82, 'right', photo ? 1.05 : 1)) {
+        const steps = 40;
         C.fillC(ctx, 'heroSea');
-        doc.rect((i * 112) / steps, 0, 112 / steps + 0.05, heroH, 'F');
+        C.alpha(ctx, 1 - Math.pow(1 - 0.8, 1 / steps));
+        for (let i = 0; i < steps; i++) doc.rect(0, 0, span * (1 - i / steps), heroH, 'F');
       }
       C.alpha(ctx, 1);
+      if (photo) photoCredit(ctx, hero, photo);
       const x = th.margin.left;
       L.text(ctx, 'Touracle', x, 9, 'h3', { type: { color: 'paper', size: 10 } });
       L.text(ctx, ctx.t('pdf.coverKicker'), x, 14.2, 'kicker', { type: { color: 'tealLight' } });
@@ -171,6 +179,38 @@
       }
     },
   });
+
+  /** Cover photo, scaled to fill the hero without distortion (centre crop). */
+  function coverPhoto(ctx, box, photo) {
+    const a = Number(photo.width) / Number(photo.height);
+    let w = box.w, h = box.w / a;
+    if (h < box.h) { h = box.h; w = box.h * a; }
+    const x = box.x + (box.w - w) / 2;
+    const y = box.y + (box.h - h) * 0.5;
+    C.clip(ctx, box, () => {
+      ctx.doc.addImage(photo.data, 'JPEG', x, y, w, h, `cover-${photo.id || 'photo'}`, 'NONE');
+      // Soft shade along the bottom edge for the credit line.
+      if (!C.fade(ctx, { x: box.x, y: box.y + box.h - 14, w: box.w, h: 14 }, 'heroSea', 0.55, 'up', 1.2)) {
+        C.fillC(ctx, 'heroSea');
+        C.alpha(ctx, 0.3);
+        ctx.doc.rect(box.x, box.y + box.h - 7, box.w, 7, 'F');
+        C.alpha(ctx, 1);
+      }
+    });
+  }
+
+  /** Photo credit (author, licence, source) at the hero's lower right, linked to the
+   *  file page and the licence. */
+  function photoCredit(ctx, box, photo) {
+    const title = String(photo.title || '').length > 48 ? `${String(photo.title).slice(0, 47)}…` : String(photo.title || '');
+    const text = ctx.t('pdf.cover.credit', { title, author: photo.author || '?', license: photo.license || '', source: photo.source || '' });
+    const right = box.x + box.w - ctx.theme.margin.right;
+    const y = box.y + box.h - 4.3;
+    const w = L.text(ctx, text, right, y, 'micro', { align: 'right', maxWidth: 150, type: { color: 'paper', size: 5.6 } });
+    try {
+      if (photo.page_url) ctx.doc.link(right - w, y - 0.3, w, 2.6, { url: photo.page_url });
+    } catch (_) {}
+  }
 
   function highlightCards(ctx) {
     const m = ctx.model;

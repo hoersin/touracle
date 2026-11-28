@@ -939,5 +939,10 @@ window.WM_I18N_RESOURCES["fr"] = {
   "pdf.missing.title": "Non inclus dans ce TourBook",
   "pdf.missing.route": "Carte du parcours : aucune géométrie de parcours disponible.",
   "pdf.missing.elevation": "Profil altimétrique et terrain : aucune donnée d’altitude disponible.",
-  "pdf.missing.weather": "Climat : aucune valeur météo chargée pour les jours du voyage."
+  "pdf.missing.weather": "Climat : aucune valeur météo chargée pour les jours du voyage.",
+  "pdf.cover.use": "Utiliser cette photo en couverture",
+  "pdf.cover.searching": "Recherche d’une photo de couverture…",
+  "pdf.cover.none": "Aucune photo adaptée : la couverture montre la carte du parcours.",
+  "pdf.cover.count": "Photo {n} sur {total}",
+  "pdf.cover.credit": "Photo : « {title} », {author} · {license} · {source}"
 };

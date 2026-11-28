@@ -939,5 +939,10 @@ window.WM_I18N_RESOURCES.en = {
   "pdf.missing.title": "Not included in this TourBook",
   "pdf.missing.route": "Route map: no route geometry was available.",
   "pdf.missing.elevation": "Elevation profile and terrain: no elevation data was available.",
-  "pdf.missing.weather": "Climate: no weather values were loaded for the tour days."
+  "pdf.missing.weather": "Climate: no weather values were loaded for the tour days.",
+  "pdf.cover.use": "Use this photo on the cover",
+  "pdf.cover.searching": "Searching for a cover photo…",
+  "pdf.cover.none": "No suitable photo found: the cover shows the route map.",
+  "pdf.cover.count": "Photo {n} of {total}",
+  "pdf.cover.credit": "Photo: “{title}”, {author} · {license} · {source}"
 };

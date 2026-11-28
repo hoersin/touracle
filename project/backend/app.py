@@ -2554,6 +2554,62 @@ def api_land_mask():
     return jsonify({'land': [bool(v) for v in flags], 'source': 'GLOBE 1 km land mask (global-land-mask)'})
 
 
+COVER_IMAGE_DIR = BASE_DIR / 'cache' / 'cover_images'
+
+
+def _cover_store():
+    import cover_images  # local module; imported lazily (optional feature)
+    return cover_images.CoverStore(COVER_IMAGE_DIR)
+
+
+@app.route('/api/cover_images/search', methods=['POST'])
+def api_cover_images_search():
+    """Cover photo candidates for the TourBook PDF (Wikimedia Commons, Pexels with key).
+
+    Body: {"points": [{"lat", "lon", "label"}], "terms": ["Norway landscape", ...]}.
+    Never fails because a source is unreachable: the answer then has no candidates.
+    """
+    payload = request.get_json(silent=True) or {}
+    points, terms, route = payload.get('points') or [], payload.get('terms') or [], payload.get('route') or []
+    try:
+        points = [{'lat': round(float(p['lat']), 4), 'lon': round(float(p['lon']), 4), 'label': str(p.get('label') or '')[:80]}
+                  for p in points[:12] if -90 <= float(p['lat']) <= 90 and -180 <= float(p['lon']) <= 180]
+        terms = [str(t)[:80] for t in terms[:4] if str(t).strip()]
+        route = [[round(float(p[0]), 3), round(float(p[1]), 3)] for p in route[:400]
+                 if -90 <= float(p[0]) <= 90 and -180 <= float(p[1]) <= 180]
+    except Exception:
+        return jsonify({'error': 'invalid points'}), 400
+    try:
+        result = _cover_store().search(points, terms, route)
+    except Exception as exc:
+        return jsonify({'candidates': [], 'errors': [str(exc)]})
+    return jsonify(result)
+
+
+@app.route('/api/cover_images/<cid>/image')
+def api_cover_image_file(cid):
+    """Local copy of a candidate (downloaded once): ?kind=preview|full."""
+    kind = 'preview' if request.args.get('kind') == 'preview' else 'full'
+    store = _cover_store()
+    if not store.meta(cid):
+        return jsonify({'error': 'unknown image'}), 404
+    try:
+        path = store.file(cid, kind)
+    except Exception as exc:
+        return jsonify({'error': f'download failed: {exc}'}), 502
+    if not path:
+        return jsonify({'error': 'image unavailable'}), 502
+    resp = send_from_directory(str(path.parent), path.name, mimetype='image/jpeg')
+    resp.headers['Cache-Control'] = 'private, max-age=31536000, immutable'
+    return resp
+
+
+@app.route('/api/cover_images/<cid>')
+def api_cover_image_meta(cid):
+    m = _cover_store().meta(cid)
+    return (jsonify(m), 200) if m else (jsonify({'error': 'unknown image'}), 404)
+
+
 @app.route('/api/location_label')
 def api_location_label():
     try:

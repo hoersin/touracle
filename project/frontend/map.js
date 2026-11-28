@@ -4271,9 +4271,11 @@
   try {
     window.__WM_TOURBOOK_PDF__ = {
       collectInput: (opts) => _tourBookCollectInput(opts || {}),
+      coverQuery: () => _tourBookCoverQuery(),
       // Renders without downloading; returns the PDF as base64 plus layout facts.
       render: async (opts = {}) => {
-        const r = await _tourBookPdfRender(opts.sections || _tourBookPdfSections(), { now: opts.now });
+        const cover = opts.coverId ? await _tourBookCoverMeta(opts.coverId) : null;
+        const r = await _tourBookPdfRender(opts.sections || _tourBookPdfSections(), { now: opts.now, cover });
         if (!r) return null;
         const uri = r.doc.output('datauristring');
         return {
@@ -4283,6 +4285,7 @@
           totals: r.model.totals, equalSplit: r.model.equalSplit,
           water: r.model.water.map((w) => ({ fromKm: w.fromKm, toKm: w.toKm, lengthKm: w.lengthKm })),
           fileName: _tourBookPdfFileName(),
+          cover: r.cover,
         };
       },
     };
@@ -4320,6 +4323,116 @@
     return all;
   }
 
+  // --- Cover photo (optional; the route-map cover is the fallback) ---------------
+  const TOURBOOK_COVER_KEY = 'wm_tourbook_cover_v1';
+
+  function _tourBookTourKey() {
+    const len = Array.isArray(ROUTE_CUM_DISTS) && ROUTE_CUM_DISTS.length ? Math.round(Number(ROUTE_CUM_DISTS[ROUTE_CUM_DISTS.length - 1]) || 0) : 0;
+    return `${String(LAST_GPX_NAME || getBaseName(LAST_GPX_PATH || '') || 'route')}|${len}`;
+  }
+
+  /** Stored choice for this tour: a candidate id, 'map' (photo switched off) or null. */
+  function _tourBookCoverChoice() {
+    try { return (JSON.parse(localStorage.getItem(TOURBOOK_COVER_KEY) || '{}') || {})[_tourBookTourKey()] || null; } catch (_) { return null; }
+  }
+
+  function _tourBookSaveCoverChoice(value) {
+    try {
+      const all = JSON.parse(localStorage.getItem(TOURBOOK_COVER_KEY) || '{}') || {};
+      all[_tourBookTourKey()] = value;
+      localStorage.setItem(TOURBOOK_COVER_KEY, JSON.stringify(all));
+    } catch (_) {}
+  }
+
+  /** Search query from the tour itself: points on the route (highest point, stage
+   *  ends) for geotagged photos, and the countries for a text search. */
+  function _tourBookCoverQuery() {
+    const points = [];
+    const route = [];
+    try {
+      const total = Array.isArray(ROUTE_CUM_DISTS) && ROUTE_CUM_DISTS.length ? Number(ROUTE_CUM_DISTS[ROUTE_CUM_DISTS.length - 1]) || 0 : 0;
+      const at = (km, label) => {
+        const ll = routeLatLngAtDistanceKm(km);
+        if (ll) points.push({ lat: ll.lat, lon: ll.lng, label });
+      };
+      // Elevation peaks at least 8 % of the route apart: mountains make cover photos.
+      const el = _tourBookElevationSeries();
+      if (el && el.elevM.length && total > 0) {
+        const order = el.elevM.map((v, i) => i).filter((i) => Number.isFinite(Number(el.elevM[i])))
+          .sort((a, b) => Number(el.elevM[b]) - Number(el.elevM[a]));
+        const picked = [];
+        for (const i of order) {
+          if (picked.length >= 4) break;
+          if (picked.every((j) => Math.abs(el.distKm[j] - el.distKm[i]) > total * 0.08)) picked.push(i);
+        }
+        picked.forEach((i, k) => at(el.distKm[i], k === 0 ? 'highest point' : 'peak'));
+      }
+      // Evenly along the route, and the route line for the distance check.
+      for (let k = 0; k < 8 && total > 0; k++) at(((k + 0.5) / 8) * total, 'route');
+      for (let k = 0; k <= 150 && total > 0; k++) {
+        const ll = routeLatLngAtDistanceKm((k / 150) * total);
+        if (ll) route.push([ll.lat, ll.lng]);
+      }
+      const model = ROADBOOK_CACHE && Array.isArray(ROADBOOK_CACHE.days) ? ROADBOOK_CACHE : _roadbookBuild(LAST_PROFILE || null);
+      const rides = (model && model.days || []).filter((d) => d && d.type === 'ride');
+      const codes = [];
+      for (const d of rides) for (const lab of [d.startLocation, d.endLocation]) {
+        const c = _tourBookCountryCode(lab);
+        if (c && !codes.includes(c)) codes.push(c);
+      }
+      let names = null;
+      try { names = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (_) {}
+      const terms = codes.map((c) => `${(names && names.of(c)) || c} landscape`);
+      return { points: points.slice(0, 12), terms: terms.slice(0, 4), route };
+    } catch (_) {
+      return { points, terms: [], route };
+    }
+  }
+
+  async function _tourBookCoverSearch() {
+    const q = _tourBookCoverQuery();
+    if (!q.points.length && !q.terms.length) return [];
+    try {
+      const r = await fetch('/api/cover_images/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q) });
+      if (!r.ok) return [];
+      const j = await r.json();
+      return Array.isArray(j && j.candidates) ? j.candidates : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async function _tourBookCoverMeta(id) {
+    try {
+      const r = await fetch(`/api/cover_images/${encodeURIComponent(id)}`);
+      return r.ok ? await r.json() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /** The chosen photo as base64 JPEG from the local cache (downloaded once). */
+  async function _tourBookCoverImage(meta) {
+    try {
+      if (!meta || !meta.id) return null;
+      const r = await fetch(`/api/cover_images/${encodeURIComponent(meta.id)}/image?kind=full`);
+      if (!r.ok) return null;
+      const buf = new Uint8Array(await r.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+      const dims = await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve([img.naturalWidth, img.naturalHeight]);
+        img.onerror = () => resolve([Number(meta.width) || 0, Number(meta.height) || 0]);
+        img.src = `/api/cover_images/${encodeURIComponent(meta.id)}/image?kind=full`;
+      });
+      if (!dims[0] || !dims[1]) return null;
+      return { ...meta, data: btoa(bin), width: dims[0], height: dims[1] };
+    } catch (_) {
+      return null;
+    }
+  }
+
   async function _tourBookPdfRender(sections, opts = {}) {
     const lang = (() => { try { return window.WM_I18N ? window.WM_I18N.getLanguage() : 'en'; } catch (_) { return 'en'; } })();
     // The embedded font has no CJK glyphs: a Chinese UI exports the PDF in English.
@@ -4331,7 +4444,9 @@
       try { fonts = await window.TouracleTourBook.loadFonts(); } catch (e) {
         _diagLog('WARNING', 'Export', `TourBook PDF fonts unavailable, using Helvetica: ${e && e.message ? e.message : e}`);
       }
+      const cover = opts.cover ? await _tourBookCoverImage(opts.cover) : null;
       const result = await window.TouracleTourBook.render(input, {
+        cover,
         jsPDF: window.jspdf.jsPDF,
         t: (key, params) => _exportT(key, params),
         locale: _exportLocale(),
@@ -4360,6 +4475,16 @@
       <div class="wm-tourbook-pdf-dialog-card" role="dialog" aria-modal="true" aria-labelledby="wmTourbookPdfTitle">
         <h4 id="wmTourbookPdfTitle"></h4>
         <p class="wm-tourbook-pdf-dialog-copy" data-role="intro"></p>
+        <div class="wm-tourbook-pdf-cover" data-role="cover">
+          <div class="wm-tourbook-pdf-cover-frame">
+            <img data-role="cover-img" alt="" hidden>
+            <span class="wm-tourbook-pdf-cover-status" data-role="cover-status"></span>
+            <button type="button" class="wm-tourbook-pdf-cover-nav" data-role="cover-prev" hidden>‹</button>
+            <button type="button" class="wm-tourbook-pdf-cover-nav" data-role="cover-next" hidden>›</button>
+          </div>
+          <label class="wm-tourbook-pdf-cover-use"><input type="checkbox" data-role="cover-use"> <span data-role="cover-use-label"></span></label>
+          <small class="wm-tourbook-pdf-cover-credit" data-role="cover-credit"></small>
+        </div>
         <div class="wm-tourbook-pdf-sections" data-role="sections"></div>
         <p class="wm-tourbook-pdf-dialog-note" data-role="note" hidden></p>
         <div class="wm-tourbook-pdf-dialog-actions">
@@ -4400,13 +4525,55 @@
           list.appendChild(label);
         }
         const sync = () => { q('create').disabled = !list.querySelector('input:checked'); };
+        q('cover-use-label').textContent = i18nT('pdf.cover.use');
         list.addEventListener('change', sync);
         sync();
+      },
+      cover: { candidates: [], idx: 0, use: false, token: 0 },
+      showCover() {
+        const st = dialog.cover;
+        const c = st.candidates[st.idx] || null;
+        const img = q('cover-img');
+        q('cover-use-label').textContent = i18nT('pdf.cover.use');
+        q('cover-use').disabled = !c;
+        q('cover-use').checked = !!(c && st.use);
+        q('cover-prev').hidden = q('cover-next').hidden = st.candidates.length < 2;
+        root.querySelector('.wm-tourbook-pdf-cover').classList.toggle('is-off', !(c && st.use));
+        if (!c) {
+          img.hidden = true;
+          q('cover-credit').textContent = '';
+          return;
+        }
+        img.hidden = false;
+        img.src = `/api/cover_images/${encodeURIComponent(c.id)}/image?kind=preview`;
+        img.alt = String(c.title || '');
+        q('cover-status').textContent = st.candidates.length > 1 ? i18nT('pdf.cover.count', { n: st.idx + 1, total: st.candidates.length }) : '';
+        q('cover-credit').textContent = i18nT('pdf.cover.credit', { title: c.title || '', author: c.author || '', license: c.license || '', source: c.source || '' });
+      },
+      async loadCover() {
+        const st = dialog.cover;
+        const token = ++st.token;
+        st.candidates = []; st.idx = 0; st.use = false;
+        q('cover-status').textContent = i18nT('pdf.cover.searching');
+        dialog.showCover();
+        const saved = _tourBookCoverChoice();
+        let list = await _tourBookCoverSearch();
+        if (token !== st.token) return;
+        if (saved && saved !== 'map' && !list.some((c) => c.id === saved)) {
+          const m = await _tourBookCoverMeta(saved);       // keep an earlier choice
+          if (m) list = [m].concat(list);
+        }
+        st.candidates = list;
+        st.idx = Math.max(0, list.findIndex((c) => c.id === saved));
+        st.use = list.length > 0 && saved !== 'map';
+        q('cover-status').textContent = list.length ? '' : i18nT('pdf.cover.none');
+        dialog.showCover();
       },
       open() {
         dialog.fill();
         root.removeAttribute('hidden');
         try { q('create').focus(); } catch (_) {}
+        dialog.loadCover();
         return new Promise((resolve) => { dialog.resolve = resolve; });
       },
       close(value) {
@@ -4417,9 +4584,22 @@
       },
     };
     q('cancel').addEventListener('click', () => dialog.close(null));
+    const step = (d) => {
+      const st = dialog.cover;
+      if (st.candidates.length < 2) return;
+      st.idx = (st.idx + d + st.candidates.length) % st.candidates.length;
+      st.use = true;
+      dialog.showCover();
+    };
+    q('cover-prev').addEventListener('click', () => step(-1));
+    q('cover-next').addEventListener('click', () => step(1));
+    q('cover-use').addEventListener('change', () => { dialog.cover.use = q('cover-use').checked; dialog.showCover(); });
     q('create').addEventListener('click', () => {
-      const ids = Array.from(root.querySelectorAll('input[type=checkbox]:checked')).map((b) => b.value);
-      dialog.close(ids.length ? ids : null);
+      const ids = Array.from(root.querySelectorAll('[data-role="sections"] input[type=checkbox]:checked')).map((b) => b.value);
+      const st = dialog.cover;
+      const c = st.use ? st.candidates[st.idx] || null : null;
+      const searched = st.candidates.length > 0;
+      dialog.close(ids.length ? { sections: ids, cover: c, coverChoice: c ? c.id : (searched ? 'map' : null) } : null);
     });
     root.addEventListener('click', (e) => { if (e.target === root) dialog.close(null); });
     root.addEventListener('keydown', (e) => { if (e.key === 'Escape') dialog.close(null); });
@@ -4436,13 +4616,15 @@
       _tourPlanExportPdfLegacy();
       return;
     }
-    const sections = await _tourBookPdfEnsureDialog().open();
-    if (!sections) return;
+    const choice = await _tourBookPdfEnsureDialog().open();
+    if (!choice) return;
+    const sections = choice.sections;
     try { localStorage.setItem(TOURBOOK_PDF_SECTIONS_KEY, JSON.stringify(sections)); } catch (_) {}
+    if (choice.coverChoice) _tourBookSaveCoverChoice(choice.coverChoice);
     const prevStatus = sseStatus ? String(sseStatus.textContent || '') : '';
     try {
       if (sseStatus) sseStatus.textContent = i18nT('pdf.dialog.creating');
-      const result = await _tourBookPdfRender(sections);
+      const result = await _tourBookPdfRender(sections, { cover: choice.cover });
       if (!result) {
         alert(TOUR_EXPORT_STRINGS.noData);
         return;

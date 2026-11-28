@@ -107,6 +107,19 @@ elevation series, per-stage weather, overnight stops, countries along the route
 5. `tourbook_pdf.js` — rendering: fonts (Inter, SIL OFL, `frontend/fonts/`), formatting,
    modules, footers, document properties.
 
+Cover photo (optional): `backend/cover_images.py` searches Wikimedia Commons (MediaWiki
+API, no key; geotagged photos near the route's peaks and along the route, plus a country
+text search) and, with `PEXELS_API_KEY`, Pexels. Only CC0 / public domain / CC BY / CC BY-SA
+files are accepted; photos taken more than 60 km from the route, portrait formats, small
+files and maps / vehicles / buildings / people are excluded; the rest is ranked by distance
+to the route, landscape terms, Commons quality categories and resolution. Results and
+images are cached in `cache/cover_images/` (image downloaded once, stored 2400 px wide);
+endpoints `POST /api/cover_images/search`, `GET /api/cover_images/<id>[/image]`. The export
+dialog previews the selection (switch / switch off); the choice per tour is kept in
+`localStorage` (`wm_tourbook_cover_v1`). The PDF draws the photo full-bleed (centre crop)
+with a credit (title, author, licence, source; linked to the file page). Without a photo
+the route-map cover is used. Unsplash is not used: its API requires hotlinking.
+
 The export dialog lets the user pick sections (stored in `localStorage`). Texts are
 i18n keys `pdf.*`; a Chinese UI exports in English because the embedded font has no CJK
 glyphs. If the generator fails, the previous single-table PDF is used as a fallback.

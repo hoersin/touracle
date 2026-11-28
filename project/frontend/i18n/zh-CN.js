@@ -939,5 +939,10 @@ window.WM_I18N_RESOURCES["zh-CN"] = {
   "pdf.missing.title": "本 TourBook 未包含",
   "pdf.missing.route": "路线地图：没有可用的路线几何数据。",
   "pdf.missing.elevation": "海拔剖面与地形：没有可用的海拔数据。",
-  "pdf.missing.weather": "气候：未加载行程日的天气数据。"
+  "pdf.missing.weather": "气候：未加载行程日的天气数据。",
+  "pdf.cover.use": "封面使用此照片",
+  "pdf.cover.searching": "正在搜索封面照片…",
+  "pdf.cover.none": "未找到合适的照片：封面显示路线地图。",
+  "pdf.cover.count": "第 {n} / {total} 张照片",
+  "pdf.cover.credit": "照片：“{title}”，{author} · {license} · {source}"
 };

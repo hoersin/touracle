@@ -939,5 +939,10 @@ window.WM_I18N_RESOURCES["de"] = {
   "pdf.missing.title": "Nicht in diesem TourBook enthalten",
   "pdf.missing.route": "Streckenkarte: Es lag keine Streckengeometrie vor.",
   "pdf.missing.elevation": "Höhenprofil und Gelände: Es lagen keine Höhendaten vor.",
-  "pdf.missing.weather": "Klima: Für die Tourtage waren keine Wetterwerte geladen."
+  "pdf.missing.weather": "Klima: Für die Tourtage waren keine Wetterwerte geladen.",
+  "pdf.cover.use": "Dieses Foto für die Titelseite verwenden",
+  "pdf.cover.searching": "Titelfoto wird gesucht…",
+  "pdf.cover.none": "Kein passendes Foto gefunden: Die Titelseite zeigt die Streckenkarte.",
+  "pdf.cover.count": "Foto {n} von {total}",
+  "pdf.cover.credit": "Foto: „{title}“, {author} · {license} · {source}"
 };

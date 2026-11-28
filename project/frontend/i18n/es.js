@@ -939,5 +939,10 @@ window.WM_I18N_RESOURCES["es"] = {
   "pdf.missing.title": "No incluido en este TourBook",
   "pdf.missing.route": "Mapa de la ruta: no había geometría de la ruta disponible.",
   "pdf.missing.elevation": "Perfil de altitud y terreno: no había datos de altitud disponibles.",
-  "pdf.missing.weather": "Clima: no se cargaron valores meteorológicos para los días del viaje."
+  "pdf.missing.weather": "Clima: no se cargaron valores meteorológicos para los días del viaje.",
+  "pdf.cover.use": "Usar esta foto en la portada",
+  "pdf.cover.searching": "Buscando una foto de portada…",
+  "pdf.cover.none": "No se encontró una foto adecuada: la portada muestra el mapa de la ruta.",
+  "pdf.cover.count": "Foto {n} de {total}",
+  "pdf.cover.credit": "Foto: «{title}», {author} · {license} · {source}"
 };

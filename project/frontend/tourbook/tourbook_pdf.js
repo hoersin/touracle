@@ -136,6 +136,9 @@
     const plural = (base, n) => t(`${base}.${pluralRules && pluralRules.select(Number(n)) === 'one' ? 'one' : 'other'}`, { n });
     const ctx = {
       doc, theme, t, fmt, model, weights, sym, plural, placements: [],
+      // Optional cover photo: { id, data (base64 JPEG), width, height, title, author,
+      // license, license_url, source, page_url }.
+      cover: options.cover && options.cover.data ? options.cover : null,
       newPage(meta = {}) {
         if (fresh) fresh = false; else doc.addPage('a4', 'portrait');
         pages.push({ ...meta });
@@ -159,12 +162,14 @@
       subject: t('pdf.coverKicker'),
       creator: 'Touracle',
       keywords: 'Touracle, TourBook',
+      ...(ctx.cover ? { subject: `${t('pdf.coverKicker')} · ${t('pdf.cover.credit', { title: ctx.cover.title || '', author: ctx.cover.author || '', license: ctx.cover.license || '', source: ctx.cover.source || '' })} ${ctx.cover.page_url || ''}`.trim() } : {}),
     });
     if (options.now) {
       try { doc.setCreationDate(exported); } catch (_) {}
       try { doc.setFileId('0123456789abcdef0123456789abcdef'); } catch (_) {}
     }
-    return { doc, model, pages, modules: modules.map((m) => m.id), placements: ctx.placements };
+    return { doc, model, pages, modules: modules.map((m) => m.id), placements: ctx.placements,
+      cover: ctx.cover && modules.some((m) => m.id === 'overview') ? { id: ctx.cover.id || null, source: ctx.cover.source || '' } : null };
   }
 
   NS.render = render;

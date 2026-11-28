@@ -22,7 +22,10 @@ Available file actions:
 - Import GPX
 - Export TourBook (Excel/PDF). The PDF is a designed TourBook: cover with route map and key
   figures, the daily stages with profiles, weather and notes, a large route map, climate
-  report, terrain & difficulty and a travel journal. A dialog lets you choose the sections.
+  report, terrain & difficulty and a travel journal. A dialog lets you choose the sections
+  and the cover: Touracle suggests freely licensed landscape photos taken along your route
+  (Wikimedia Commons; credit printed on the cover) — switch between them or keep the
+  route-map cover.
 
 ## Tour Planning (route mode)
 ### 1) Start
