@@ -48,7 +48,7 @@ def test_mode_selector_is_in_the_sidebar_header_not_on_the_map(ui):
                  topNav: !!document.getElementById('topNav'), aboveSector1: r.bottom <= z.top + 1,
                  buttons: [...nav.querySelectorAll('[role=tab]')].map(b => b.id) }; }""")
     assert info == {'inHeader': True, 'inMap': False, 'topNav': False, 'aboveSector1': True,
-                    'buttons': ['navClimate', 'navTour']}, info
+                    'buttons': ['navClimate', 'navTour', 'navTourBook']}, info
     page.click('#navTour')
     assert page.evaluate("document.body.dataset.mode") == 'tour'
     assert page.get_attribute('#navTour', 'aria-selected') == 'true'

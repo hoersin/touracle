@@ -195,7 +195,7 @@
     .wm-s1-title { font-size: 15px; font-weight: 750; color: var(--wm-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .wm-s1-status { font-size: 11px; white-space: nowrap; flex: none; }
     .wm-s1-file { font-size: 10.5px; color: var(--wm-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .wm-s1-menubar { display: grid; grid-template-columns: auto auto auto auto; justify-content: space-between; gap: 4px; margin-top: 8px; }
+    .wm-s1-menubar { display: grid; grid-template-columns: auto auto auto; justify-content: start; gap: 6px; margin-top: 8px; }
     .wm-menu { position: relative; min-width: 0; }
     .wm-menu-btn {
       width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
@@ -2309,7 +2309,7 @@
     .wm-tourbook-pdf-dialog[hidden] { display: none; }
     .wm-tourbook-pdf-dialog-card {
       font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-      width: min(460px, 96vw);
+      width: min(720px, 96vw);
       max-height: calc(100vh - 32px);
       overflow-y: auto;
       border-radius: 14px;
@@ -2324,35 +2324,40 @@
     .wm-tourbook-pdf-dialog-copy,
     .wm-tourbook-pdf-dialog-note { margin: 0; font-size: 13px; color: #334155; line-height: 1.35; }
     .wm-tourbook-pdf-dialog-note { font-size: 12px; color: #b45309; }
-    .wm-tourbook-pdf-cover { display: grid; gap: 5px; }
-    .wm-tourbook-pdf-cover-frame {
-      position: relative;
-      aspect-ratio: 2.28 / 1;
-      border-radius: 10px;
-      overflow: hidden;
-      background: #0d2730;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+    .wm-tourbook-pdf-cover { display: grid; gap: 7px; }
+    .wm-tourbook-pdf-cover-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+    .wm-tourbook-pdf-cover-head strong { font-size: 13px; color: #0f172a; }
+    .wm-tourbook-pdf-cover-status { font-size: 12px; color: #64748b; text-align: right; }
+    .wm-tourbook-pdf-cover-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .wm-tourbook-pdf-cover-grid[hidden] { display: none; }
+    .wm-tourbook-pdf-cover-option {
+      position: relative; display: block; aspect-ratio: 16 / 10; padding: 0; margin: 0; border: 0;
+      border-radius: 9px; overflow: hidden; background: #e2e8f0; cursor: pointer;
+      box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.10);
+      transition: box-shadow 120ms ease, transform 120ms ease;
     }
-    .wm-tourbook-pdf-cover-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .wm-tourbook-pdf-cover.is-off .wm-tourbook-pdf-cover-frame img { opacity: 0.35; filter: grayscale(0.6); }
-    .wm-tourbook-pdf-cover-status {
-      position: absolute; left: 10px; bottom: 8px;
-      font-size: 12px; color: #e5f3f0; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+    .wm-tourbook-pdf-cover-option:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 0 0 1px rgba(15, 118, 110, 0.45), 0 6px 14px rgba(15, 23, 42, 0.16); }
+    .wm-tourbook-pdf-cover-option:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+    .wm-tourbook-pdf-cover-option img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity 180ms ease; }
+    .wm-tourbook-pdf-cover-option img.is-loaded { opacity: 1; }
+    .wm-tourbook-pdf-cover-option.is-skeleton,
+    .wm-tourbook-pdf-cover-option:not(.is-broken) img:not(.is-loaded) { background: linear-gradient(100deg, #e2e8f0 30%, #f1f5f9 50%, #e2e8f0 70%) 0 0 / 300% 100%; animation: wm-cover-shimmer 1.2s linear infinite; }
+    .wm-tourbook-pdf-cover-option.is-skeleton { cursor: default; }
+    .wm-tourbook-pdf-cover-option.is-selected { box-shadow: 0 0 0 3px #0f766e, 0 6px 16px rgba(15, 118, 110, 0.28); }
+    .wm-tourbook-pdf-cover-option.is-selected::after {
+      content: '✓'; position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%;
+      background: #0f766e; color: #fff; font: 700 13px/22px system-ui, -apple-system, sans-serif; text-align: center;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
     }
-    .wm-tourbook-pdf-cover-nav {
-      position: absolute; top: 50%; transform: translateY(-50%);
-      width: 28px; height: 28px; border-radius: 14px; border: 0;
-      background: rgba(255, 255, 255, 0.85); color: #0f172a; font-size: 18px; line-height: 1; cursor: pointer;
-    }
-    .wm-tourbook-pdf-cover-nav[data-role="cover-prev"] { left: 8px; }
-    .wm-tourbook-pdf-cover-nav[data-role="cover-next"] { right: 8px; }
-    .wm-tourbook-pdf-cover-nav[hidden] { display: none; }
+    .wm-tourbook-pdf-cover.is-off .wm-tourbook-pdf-cover-option img { filter: grayscale(0.7); opacity: 0.45; }
+    .wm-tourbook-pdf-cover.is-off .wm-tourbook-pdf-cover-option.is-selected { box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.10); }
+    .wm-tourbook-pdf-cover.is-off .wm-tourbook-pdf-cover-option.is-selected::after { display: none; }
+    @keyframes wm-cover-shimmer { to { background-position: -300% 0; } }
     .wm-tourbook-pdf-cover-use { display: flex; gap: 6px; align-items: center; font-size: 13px; color: #0f172a; }
     .wm-tourbook-pdf-cover-use input { accent-color: #0f766e; margin: 0; }
     .wm-tourbook-pdf-cover-credit { font-size: 11px; color: #64748b; line-height: 1.3; min-height: 14px; }
     .wm-tourbook-pdf-sections { display: grid; gap: 6px; }
+    @media (min-width: 640px) { .wm-tourbook-pdf-sections { grid-template-columns: 1fr 1fr; } }
     .wm-tourbook-pdf-section {
       display: grid;
       grid-template-columns: 18px 1fr;
@@ -4168,7 +4173,7 @@
     .wm-sector-head-3 { background: #e9ecf0; color: #475569; border-bottom: 1px solid var(--wm-line);
       position: sticky; top: 0; z-index: 3; margin-right: calc(-1 * (var(--wm-sector-pad) + 12px)); }
     .wm-zone-primary .wm-s1-logo { display: none; }
-    .wm-zone-primary .wm-s1-menubar { grid-template-columns: repeat(4, minmax(0, max-content)); gap: 4px; }
+    .wm-zone-primary .wm-s1-menubar { grid-template-columns: repeat(3, minmax(0, max-content)); justify-content: start; gap: 6px; }
     .wm-zone-primary .wm-menu-btn { padding: 0 7px; gap: 4px; }
     .wm-zone-primary .wm-menu-btn .wm-ico { width: 14px; height: 14px; }
     .wm-sector-head + .wm-zone-part, .wm-sector-head + .wm-zone-part + .wm-zone-part { margin-top: 0; }
@@ -4483,11 +4488,81 @@
       .wm-pw-card-k, .wm-pw-card-n { font-size: 11.5px; }
     }
   </style>
+  <style>
+    /* --- TourBook workspace (primary navigation tab) --- */
+    #wmZoneTourBook, #tourBookWorkspace { display: none; }
+    body[data-workspace="tourbook"] #wmSidebarZones > .wm-zone:not(#wmZoneTourBook) { display: none !important; }
+    body[data-workspace="tourbook"] #wmZoneTourBook { display: block; }
+    body[data-workspace="tourbook"] #tourBookWorkspace { display: flex; }
+    #modeNav .wm-seg-btn { white-space: nowrap; }
+    /* Three primary tabs in one row: the app name gives way when the sidebar is narrow. */
+    #wmSidebarHeader .wm-seg { flex: 1 1 auto; }
+    #wmSidebarHeader .wm-seg-btn { flex: 1 1 auto; text-align: center; padding-left: 9px; padding-right: 9px; }
+    @container wmsidebar (max-width: 430px) { #wmSidebarHeader .wm-app-name { display: none; } }
+    #tourBookWorkspace {
+      position: fixed; top: 0; bottom: 0; right: 0; left: var(--wm-sidebar-w-active); z-index: 2190;
+      flex-direction: column; background: #e6e9ed; transition: left 220ms ease;
+    }
+    .wm-tbw-doc { position: relative; flex: 1 1 auto; min-height: 0; }
+    .wm-tbw-notice {
+      flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 8px 14px; background: #fff7ed; border-bottom: 1px solid rgba(217, 119, 6, 0.28);
+      color: #9a3412; font: 600 12.5px/1.35 var(--wm-font, system-ui, sans-serif);
+    }
+    .wm-tbw-notice[hidden] { display: none; }
+    .wm-tbw-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .wm-tbw-empty[hidden] { display: none; }
+    .wm-tbw-empty-card {
+      max-width: 440px; text-align: center; background: #fff; border-radius: 16px; padding: 30px 30px 26px;
+      border: 1px solid rgba(148, 163, 184, 0.35); box-shadow: 0 16px 42px rgba(15, 23, 42, 0.12);
+      font-family: var(--wm-font, system-ui, sans-serif);
+    }
+    .wm-tbw-empty-ico { width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 14px; display: grid; place-items: center;
+      background: var(--wm-accent-soft); color: var(--wm-accent); }
+    .wm-tbw-empty-ico .wm-ico { width: 28px; height: 28px; }
+    .wm-tbw-empty-card h2 { margin: 0 0 8px; font-size: 19px; color: #0f172a; }
+    .wm-tbw-empty-card p { margin: 0 0 18px; font-size: 13.5px; line-height: 1.5; color: #475569; }
+    .wm-tbw-empty-card .wm-btn { min-height: 36px; padding: 6px 18px; font-size: 13px; }
+    .wm-zone-tourbook { padding-bottom: 18px; }
+    .wm-tbw { display: grid; gap: 14px; font-family: var(--wm-font, system-ui, sans-serif); }
+    .wm-tbw-head { display: grid; gap: 3px; }
+    .wm-tbw-title { font-size: 15px; font-weight: 750; color: var(--wm-ink, #0f172a); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wm-tbw-status { font-size: 11.5px; color: #64748b; line-height: 1.35; }
+    .wm-tbw-status[data-state="current"] { color: var(--wm-accent-strong); }
+    .wm-tbw-status[data-state="outdated"] { color: #b45309; }
+    .wm-tbw-create { width: 100%; min-height: 36px; font-size: 13px; }
+    .wm-tbw-group { display: grid; gap: 6px; }
+    .wm-tbw-label { font-size: 10px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; color: var(--wm-muted, #64748b); }
+    .wm-tbw-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .wm-tbw-seg .wm-pref-segmented-btn { min-height: 28px; padding: 3px 6px; font-size: 11.5px; white-space: nowrap; }
+    .wm-tbw-note { margin: 0; font-size: 11.5px; line-height: 1.4; color: #475569; }
+    .wm-tbw-contents { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; counter-reset: tbw; }
+    .wm-tbw-contents li { counter-increment: tbw; display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; color: #0f172a; }
+    .wm-tbw-contents li::before { content: counter(tbw); min-width: 16px; font-size: 11px; font-weight: 700; color: var(--wm-accent); font-variant-numeric: tabular-nums; }
+    .wm-tbw-contents li.is-off { color: #94a3b8; text-decoration: line-through; }
+    .wm-tbw-contents li.is-off::before { color: #cbd5e1; }
+    .wm-tbw-cover { display: grid; gap: 5px; font-size: 11.5px; color: #475569; line-height: 1.35; }
+    .wm-tbw-cover img { width: 100%; aspect-ratio: 2.28; object-fit: cover; border-radius: 8px; display: block; box-shadow: 0 0 0 1px rgba(15,23,42,0.08); }
+    .wm-tbw-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .wm-tbw-actions .wm-btn { min-height: 32px; }
+  </style>
   <link rel="stylesheet" href="/frontend/viewer/doc_viewer.css?v=1">
 </head>
 <body>
 
   <div id="appShell">
+  <div id="tourBookWorkspace" class="wm-tbw-main" role="region" data-i18n-aria-label="tbw.docArea" aria-label="TourBook document">
+    <div id="tbwNotice" class="wm-tbw-notice" hidden><span data-role="text"></span><button type="button" class="wm-btn wm-btn-primary" data-role="update"></button></div>
+    <div id="tbwDocArea" class="wm-tbw-doc"></div>
+    <div id="tbwEmpty" class="wm-tbw-empty" hidden>
+      <div class="wm-tbw-empty-card">
+        <div class="wm-tbw-empty-ico"><svg class="wm-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10.3 5.2 7.9 4.5 4 4.5v13c3.9 0 6.3.7 8 2 1.7-1.3 4.1-2 8-2v-13c-3.9 0-6.3.7-8 2zM12 6.5v13"/></svg></div>
+        <h2 data-role="title"></h2>
+        <p data-role="text"></p>
+        <button type="button" class="wm-btn wm-btn-primary" data-role="action"></button>
+      </div>
+    </div>
+  </div>
     <aside data-i18n-aria-label="explore.sidebar" id="wmSidebar" aria-label="Sidebar">
       <div id="wmSidebarHeader">
         <button data-i18n-aria-label="explore.toggleSidebar" data-i18n-title="explore.toggleSidebar" id="wmSidebarToggle" type="button" aria-label="Toggle sidebar" title="Toggle sidebar">
@@ -4502,9 +4577,51 @@
           <div class="wm-seg-pill" id="modeNavPill" aria-hidden="true"></div>
           <button data-i18n="nav.explore" class="wm-seg-btn" id="navClimate" type="button" data-mode="climate" role="tab" aria-selected="false">Explore</button>
           <button data-i18n="nav.tourPlanning" class="wm-seg-btn" id="navTour" type="button" data-mode="tour" role="tab" aria-selected="true">Tour Planning</button>
+          <button data-i18n="nav.tourbook" class="wm-seg-btn" id="navTourBook" type="button" data-mode="tourbook" role="tab" aria-selected="false">TourBook</button>
         </div>
       </div>
       <div id="wmSidebarZones">
+<section data-i18n-aria-label="tbw.zone" id="wmZoneTourBook" class="wm-zone wm-zone-primary wm-zone-tourbook" aria-label="TourBook workspace">
+<header class="wm-sector-head wm-sector-head-1"><span class="wm-sector-label"><svg class="wm-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10.3 5.2 7.9 4.5 4 4.5v13c3.9 0 6.3.7 8 2 1.7-1.3 4.1-2 8-2v-13c-3.9 0-6.3.7-8 2zM12 6.5v13"/></svg><span data-i18n="tbw.sector">TourBook</span></span></header>
+<div class="wm-tbw">
+  <div class="wm-tbw-head">
+    <div id="tbwTourTitle" class="wm-tbw-title">—</div>
+    <div id="tbwStatus" class="wm-tbw-status" data-state="none" aria-live="polite"></div>
+  </div>
+  <button type="button" id="tourBookCreateBtn" class="wm-btn wm-btn-primary wm-tbw-create"><span data-role="label">Create TourBook…</span></button>
+  <div class="wm-tbw-group">
+    <div class="wm-tbw-label" data-i18n="tbw.edition">Edition</div>
+    <div id="tbwPreset" class="wm-pref-segmented wm-tbw-seg" role="radiogroup" data-i18n-aria-label="tbw.edition" aria-label="Edition">
+      <button type="button" class="wm-pref-segmented-btn" role="radio" data-preset="compact" aria-checked="false" data-i18n="tbw.preset.compact">Compact</button>
+      <button type="button" class="wm-pref-segmented-btn" role="radio" data-preset="standard" aria-checked="false" data-i18n="tbw.preset.standard">Standard</button>
+      <button type="button" class="wm-pref-segmented-btn" role="radio" data-preset="travel" aria-checked="false" data-i18n="tbw.preset.travel">Travel Edition</button>
+    </div>
+    <p id="tbwPresetNote" class="wm-tbw-note"></p>
+  </div>
+  <div class="wm-tbw-group">
+    <div class="wm-tbw-label" data-i18n="tbw.contents">Contents</div>
+    <ol id="tbwContents" class="wm-tbw-contents"></ol>
+  </div>
+  <div class="wm-tbw-group">
+    <div class="wm-tbw-label" data-i18n="tbw.cover">Cover</div>
+    <div id="tbwCover" class="wm-tbw-cover"></div>
+  </div>
+  <div class="wm-tbw-group">
+    <div class="wm-tbw-label" data-i18n="tbw.document">Document</div>
+    <div class="wm-tbw-actions">
+      <button id="tourPlanExportPdfBtn" type="button" class="wm-btn"><span data-i18n="tbw.download">Download PDF</span></button>
+      <button id="tourBookPrintBtn" type="button" class="wm-btn"><span data-i18n="tbw.print">Print</span></button>
+    </div>
+  </div>
+  <div class="wm-tbw-group">
+    <div class="wm-tbw-label" data-i18n="tbw.data">Tour data</div>
+    <div class="wm-tbw-actions">
+      <button id="tourPlanExportExcelBtn" type="button" class="wm-btn"><span data-i18n="tbw.excel">Excel (XLSX)</span></button>
+      <button id="prefsExportTourCsv" type="button" class="wm-btn"><span data-i18n="tbw.csv">CSV</span></button>
+    </div>
+  </div>
+</div>
+</section>
 <section data-i18n-aria-label="explore.primaryControls" id="wmZonePrimary" class="wm-zone wm-zone-primary" aria-label="Primary controls">
 <header class="wm-sector-head wm-sector-head-1"><span class="wm-sector-label" data-zone-mode="climate"><svg class="wm-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg><span data-i18n="sector.explore.map">Climate map</span></span><span class="wm-sector-label" data-zone-mode="tour"><svg class="wm-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="M5.5 17 9 9h6l3.5 8M9 9 7.5 6H6m9 3-2.5 8H9"/></svg><span data-i18n="sector.tour">Tour</span></span></header>
 <div class="wm-zone-part" data-zone-mode="climate">
@@ -4573,8 +4690,6 @@
     <div class="wm-menu-sep" role="separator"></div>
     <button id="tourProjectImportGpxBtn" type="button" class="wm-menu-item" role="menuitem"><span data-i18n="menu.tour.importGpx">Import GPX…</span></button>
     <button type="button" id="prefsExportGpx" class="wm-menu-item" role="menuitem"><span data-i18n="menu.tour.exportGpx">Export GPX</span></button>
-    <div class="wm-menu-sep" role="separator"></div>
-    <button id="tourBookReadMenuBtn" type="button" class="wm-menu-item" role="menuitem"><span data-i18n="menu.tour.readTourbook">Read TourBook</span></button>
   </div>
 </div>
     <div class="wm-menu" data-menu="route">
@@ -4593,15 +4708,7 @@
                           </select></div>
   </div>
 </div>
-    <button type="button" id="tourBookShowBtn" class="wm-menu-btn" aria-pressed="false"><svg class="wm-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5zM4 5.5v16M8 7h8"/></svg><span data-i18n="menu.tourbook">TourBook</span></button>
-    <div class="wm-menu" data-menu="export">
-  <button type="button" class="wm-menu-btn" aria-haspopup="true" aria-expanded="false"><svg class="wm-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0-4 4m4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg><span data-i18n="menu.export">Export</span></button>
-  <div class="wm-menu-pop wm-menu-pop-end" role="menu" hidden>
-    <button id="tourPlanExportPdfBtn" type="button" class="wm-menu-item" role="menuitem"><span data-i18n="menu.export.pdf">TourBook as PDF</span></button>
-    <button id="tourPlanExportExcelBtn" type="button" class="wm-menu-item" role="menuitem"><span data-i18n="menu.export.excel">TourBook as Excel</span></button>
-    <button type="button" id="prefsExportTourCsv" class="wm-menu-item" role="menuitem"><span data-i18n="menu.export.csv">Tour days as CSV</span></button>
-  </div>
-</div>
+    <button type="button" id="tourBookShowBtn" class="wm-menu-btn" aria-pressed="false" data-i18n-title="menu.stagesPanelTitle" title="Show or hide the day-by-day stage panel"><svg class="wm-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5zM4 5.5v16M8 7h8"/></svg><span data-i18n="menu.stagesPanel">Stages</span></button>
   </div>
   <div id="tourSidebarRouteSummary" class="wm-s1-meta" role="group" data-i18n-aria-label="tour.routeInfo" aria-label="Route information">
     <div class="wm-s1-route"><span id="tourSidebarRouteStart">Start location</span><span class="wm-s1-arrow" aria-hidden="true">→</span><span id="tourSidebarRouteEnd">End location</span></div>
@@ -5264,7 +5371,7 @@
             </div>
             <div class="wm-roadbook-head-tools">
               <span id="tourPlanDirty" class="wm-plan-dirty" aria-live="polite" data-i18n="tourbook.unsaved">Unsaved</span>
-              <button type="button" id="tourBookReadBtn" class="wm-plan-btn wm-plan-btn-read" data-i18n-title="tourbook.readTitle" title="Open the TourBook as a document in Touracle"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10.3 5.2 7.9 4.5 4 4.5v13c3.9 0 6.3.7 8 2 1.7-1.3 4.1-2 8-2v-13c-3.9 0-6.3.7-8 2zM12 6.5v13"/></svg><span data-i18n="tourbook.read">Read TourBook</span></button>
+              <button type="button" id="tourBookReadBtn" class="wm-plan-btn wm-plan-btn-read" data-i18n-title="tourbook.readTitle" title="Open the TourBook workspace"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10.3 5.2 7.9 4.5 4 4.5v13c3.9 0 6.3.7 8 2 1.7-1.3 4.1-2 8-2v-13c-3.9 0-6.3.7-8 2zM12 6.5v13"/></svg><span data-i18n="tourbook.read">Open TourBook</span></button>
             </div>
           </div>
           
@@ -5443,9 +5550,17 @@
         return MODES.includes(m) ? m : 'climate';
       }
 
+      // The TourBook workspace lies on top of Tour Planning (the app mode stays 'tour'),
+      // so switching to it and back never reloads or changes the tour.
+      function getWorkspace(){
+        return document.body && document.body.dataset && document.body.dataset.workspace === 'tourbook' ? 'tourbook' : '';
+      }
+      function getSelected(){ return getWorkspace() || getMode(); }
+      function navButtons(){ return [q('navClimate'), q('navTour'), q('navTourBook')].filter(Boolean); }
+
       function updateSelected(mode){
         try {
-          const btns = [q('navClimate'), q('navTour')].filter(Boolean);
+          const btns = navButtons();
           btns.forEach(btn => {
             const m = btn && btn.dataset ? btn.dataset.mode : null;
             const isActive = (m === mode);
@@ -5460,7 +5575,7 @@
         const pill = q('modeNavPill');
         if (!nav || !pill) return false;
 
-        const btns = [q('navClimate'), q('navTour')].filter(Boolean);
+        const btns = navButtons();
         const active = btns.find(b => b && b.dataset && b.dataset.mode === mode);
         if (!active) return false;
 
@@ -5536,7 +5651,7 @@
           try { localStorage.setItem('wm_mode', String(m)); } catch (_) {}
         }
 
-        scheduleUpdate(m);
+        scheduleUpdate(getSelected());
         invalidateLeafletSoon(m);
 
         // Delegate to the legacy mode setter (defined in map.js) once available.
@@ -5552,15 +5667,40 @@
         } catch (_) {}
       }
 
+      function setWorkspace(ws){
+        const next = ws === 'tourbook' ? 'tourbook' : '';
+        if (next && getMode() !== 'tour') setMode('tour');
+        const prev = getWorkspace();
+        try {
+          if (next) document.body.dataset.workspace = next;
+          else delete document.body.dataset.workspace;
+        } catch (_) {}
+        scheduleUpdate(getSelected());
+        if (prev !== next) {
+          if (!next) invalidateLeafletSoon(getMode());
+          try { window.dispatchEvent(new CustomEvent('wm:workspacechange', { detail: { workspace: next, previous: prev } })); } catch (_) {}
+        }
+      }
+
       function wireButtons(){
-        const btns = [q('navClimate'), q('navTour')].filter(Boolean);
+        const btns = navButtons();
         btns.forEach(btn => {
           const m = btn?.dataset?.mode;
           if (!m) return;
 
+          let handledAt = 0;
           const handler = (e) => {
             try { e.preventDefault && e.preventDefault(); } catch (_) {}
             try { e.stopPropagation && e.stopPropagation(); } catch (_) {}
+            // pointerdown and the click that follows are one action, not two.
+            const now = Date.now();
+            if (e && e.type === 'click' && now - handledAt < 800) return;
+            handledAt = e && e.type === 'pointerdown' ? now : 0;
+            if (m === 'tourbook') { setWorkspace('tourbook'); return; }
+            const fromWorkspace = !!getWorkspace();
+            setWorkspace('');
+            // Back from the TourBook to the mode underneath: nothing to switch or reload.
+            if (fromWorkspace && m === getMode()) return;
             setMode(m);
           };
 
@@ -5574,7 +5714,7 @@
         try {
           const nav = q('modeNav');
           if (nav && 'ResizeObserver' in window) {
-            const ro = new ResizeObserver(() => scheduleUpdate(getMode()));
+            const ro = new ResizeObserver(() => scheduleUpdate(getSelected()));
             ro.observe(nav);
           }
         } catch (_) {}
@@ -5613,6 +5753,8 @@
       window.WM = window.WM || {};
       window.WM.setMode = setMode;
       window.WM.getMode = getMode;
+      window.WM.setWorkspace = setWorkspace;
+      window.WM.getWorkspace = getWorkspace;
       window.WM.testModeNav = async function testModeNav(){
         const out = { ok: true, steps: [] };
         const pill = q('modeNavPill');

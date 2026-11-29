@@ -107,6 +107,17 @@
     }
 
     // ---------------------------------------------------------------- public ---
+    /** Places the viewer inside `container` (e.g. a workspace) instead of as a full-screen
+     *  overlay. Embedded, it has no back button and handles keys only when focused. */
+    mount(container) {
+      this._ensureDom();
+      this.embedded = true;
+      this.root.classList.add('is-embedded');
+      this.root.setAttribute('role', 'region');
+      this.root.removeAttribute('aria-modal');
+      if (this.root.parentNode !== container) container.appendChild(this.root);
+    }
+
     /** Shows a document. The same Blob again keeps the current view (no reload). */
     async open(opts = {}) {
       this._ensureDom();
@@ -447,12 +458,12 @@
       if (this.isOpen) return;
       this.isOpen = true;
       this.root.hidden = false;
-      document.documentElement.classList.add('wm-docv-open');
+      if (!this.embedded) document.documentElement.classList.add('wm-docv-open');
       document.addEventListener('keydown', this._onKey, true);
       this._focusStage();
     }
 
-    _focusStage() { try { this.stage.focus({ preventScroll: true }); } catch (_) {} }
+    _focusStage() { if (this.embedded) return; try { this.stage.focus({ preventScroll: true }); } catch (_) {} }
 
     _isFullscreen() {
       const el = document.fullscreenElement || document.webkitFullscreenElement;
@@ -693,8 +704,9 @@
     _key(e) {
       if (!this.isOpen || e.defaultPrevented) return;
       const tgt = e.target;
-      // Leave dialogs above the viewer (e.g. the TourBook options) alone.
-      if (tgt && tgt !== document.body && !this.root.contains(tgt)) return;
+      // Leave dialogs above the viewer (e.g. the TourBook options) alone; embedded, only
+      // keys typed inside the viewer are ours.
+      if (this.embedded ? !(tgt && this.root.contains(tgt)) : (tgt && tgt !== document.body && !this.root.contains(tgt))) return;
       const other = Array.from(document.querySelectorAll('[aria-modal="true"]'))
         .some((el) => !this.root.contains(el) && el.offsetParent !== null);
       if (other) return;
@@ -705,7 +717,7 @@
         return;
       }
       const k = e.key;
-      if (k === 'Escape') { if (!this._isFullscreen()) { e.preventDefault(); this.close(); } return; }
+      if (k === 'Escape') { if (!this._isFullscreen() && !this.embedded) { e.preventDefault(); this.close(); } return; }
       if (tgt && tgt.tagName === 'BUTTON' && (k === 'Enter' || k === ' ')) return;
       if (k === 'ArrowRight' || k === 'PageDown') { e.preventDefault(); this.next(); }
       else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); this.prev(); }
@@ -713,7 +725,7 @@
       else if (k === 'End') { e.preventDefault(); this.goTo(this.pages.length); }
       else if (k === '+' || k === '=') { e.preventDefault(); this.zoomIn(); }
       else if (k === '-' || k === '_') { e.preventDefault(); this.zoomOut(); }
-      else if (k === 'Tab') this._trapTab(e);
+      else if (k === 'Tab' && !this.embedded) this._trapTab(e);
     }
 
     _trapTab(e) {

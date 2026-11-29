@@ -2564,23 +2564,27 @@ def _cover_store():
 
 @app.route('/api/cover_images/search', methods=['POST'])
 def api_cover_images_search():
-    """Cover photo candidates for the TourBook PDF (Wikimedia Commons, Pexels with key).
+    """Cover photo candidates for the TourBook PDF (Wikimedia Commons, Openverse, Pexels with key).
 
-    Body: {"points": [{"lat", "lon", "label"}], "terms": ["Norway landscape", ...]}.
+    Body: {"points": [{"lat", "lon", "label"}], "terms": ["Norway landscape", ...],
+           "route": [[lat, lon], ...], "places": ["Aurland", ...]}.
+    The previews of the answer are downloaded in the background right away.
     Never fails because a source is unreachable: the answer then has no candidates.
     """
     payload = request.get_json(silent=True) or {}
     points, terms, route = payload.get('points') or [], payload.get('terms') or [], payload.get('route') or []
+    places = payload.get('places') or []
     try:
         points = [{'lat': round(float(p['lat']), 4), 'lon': round(float(p['lon']), 4), 'label': str(p.get('label') or '')[:80]}
                   for p in points[:12] if -90 <= float(p['lat']) <= 90 and -180 <= float(p['lon']) <= 180]
         terms = [str(t)[:80] for t in terms[:4] if str(t).strip()]
+        places = [str(t)[:80] for t in places[:5] if str(t).strip()] if isinstance(places, list) else []
         route = [[round(float(p[0]), 3), round(float(p[1]), 3)] for p in route[:400]
                  if -90 <= float(p[0]) <= 90 and -180 <= float(p[1]) <= 180]
     except Exception:
         return jsonify({'error': 'invalid points'}), 400
     try:
-        result = _cover_store().search(points, terms, route)
+        result = _cover_store().search(points, terms, route, places=places, warm=True)
     except Exception as exc:
         return jsonify({'candidates': [], 'errors': [str(exc)]})
     return jsonify(result)

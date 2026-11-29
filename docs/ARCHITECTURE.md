@@ -108,36 +108,62 @@ elevation series, per-stage weather, overnight stops, countries along the route
 5. `tourbook_pdf.js` — rendering: fonts (Inter, SIL OFL, `frontend/fonts/`), formatting,
    modules, footers, document properties.
 
-Cover photo (optional): `backend/cover_images.py` searches Wikimedia Commons (MediaWiki
-API, no key; geotagged photos near the route's peaks and along the route, plus a country
-text search) and, with `PEXELS_API_KEY`, Pexels. Only CC0 / public domain / CC BY / CC BY-SA
-files are accepted; photos taken more than 60 km from the route, portrait formats, small
-files and maps / vehicles / buildings / people are excluded; the rest is ranked by distance
-to the route, landscape terms, Commons quality categories and resolution. Results and
-images are cached in `cache/cover_images/` (image downloaded once, stored 2400 px wide);
-endpoints `POST /api/cover_images/search`, `GET /api/cover_images/<id>[/image]`. The export
-dialog previews the selection (switch / switch off); the choice per tour is kept in
-`localStorage` (`wm_tourbook_cover_v1`). The PDF draws the photo full-bleed (centre crop)
-with a credit (title, author, licence, source; linked to the file page). Without a photo
-the route-map cover is used. Unsplash is not used: its API requires hotlinking.
+Cover photo (optional): `backend/cover_images.py` searches, in parallel:
+- Wikimedia Commons (MediaWiki API, no key): CirrusSearch `nearcoord:` queries around the
+  route's peaks and evenly spaced route points, answered together with the file metadata
+  (one request per query, at most 4 at a time): curated files (Quality images, Featured
+  pictures, Valued images) within 25 km, any file within 10 km, and curated files for the
+  countries.
+- Openverse (no key; mostly Flickr) by the names of up to five stage towns, those next to
+  the tour's peaks first. No camera position, Flickr's 1024 px rendition: ranked lower.
+- Pexels, only with `PEXELS_API_KEY`. Unsplash is not used (its API requires hotlinking).
+
+Licences: CC0 / public domain / CC BY / CC BY-SA, and CC BY-NC / BY-NC-SA while Touracle
+is non-commercial (`TOURACLE_COVER_ALLOW_NC=0` turns NC off); ND licences never (the
+cover crops the photo and overlays it). Excluded: photos more than 60 km from the route,
+portrait formats, small files, space / satellite images, maps, vehicles and ships,
+industry, people, interiors. Ranking: curated scenery first (curation counts half
+without landscape or monument subject), then cultural monuments, then nice photos near
+the route; distance to the route, the tour's mountains, resolution and format count;
+aerial / drone views are marked down. The six shown are varied (at most two per
+photographer and per spot). A Kolding–Frederiksberg search takes about 4.5 s (was 33 s).
+
+Results and images are cached in `cache/cover_images/` (search 30 days; images forever).
+Previews are Wikimedia's standard 960 px thumbnails (about 200 kB), fetched in the
+background as soon as the search answers; the full image (stored 2400 px wide) is
+downloaded only for the photo used. Endpoints `POST /api/cover_images/search`,
+`GET /api/cover_images/<id>[/image]`. The dialog shows all six candidates as a 2 x 3 grid
+(click or arrow keys; the checkbox switches to the route-map cover); the choice per tour
+is kept in `localStorage` (`wm_tourbook_cover_v1`). The PDF draws the photo full-bleed
+(centre crop) with a credit (title, author, licence, source; linked to the file page).
+Without a photo the route-map cover is used.
 
 The export dialog lets the user pick sections (stored in `localStorage`). Texts are
 i18n keys `pdf.*`; a Chinese UI exports in English because the embedded font has no CJK
 glyphs. If the generator fails, the previous single-table PDF is used as a fallback.
 
-### TourBook viewer
-"Read TourBook" (TourBook panel header, Tour menu) shows the PDF inside Touracle.
+### TourBook workspace and viewer
+TourBook is the third primary tab (`#modeNav`: Explore | Tour Planning | TourBook). It sets
+`body[data-workspace="tourbook"]` on top of the `tour` app mode (the navigation script in
+`index.html`, event `wm:workspacechange`), so entering and leaving never reloads or changes
+the tour. The sidebar then shows `#wmZoneTourBook` (status, edition presets, contents,
+cover, Download PDF / Print, Excel / CSV) and `#tourBookWorkspace` covers the map area with
+the embedded viewer. Controller in `map.js` (`_initTourBookWorkspace`, `_tourBookGenerate`,
+`_tourBookWorkspaceRender`); presets are section bundles (`TOURBOOK_PRESETS`, stored in
+`wm_tourbook_preset_v1`; the sections themselves stay in `wm_tourbook_pdf_sections_v1`).
+The Export menu is gone; its button ids moved into the workspace unchanged.
 `frontend/viewer/doc_viewer.js` (+ `doc_viewer.css`) is a generic PDF viewer: it takes a
 Blob, a title and optional toolbar actions and knows nothing about the TourBook. It uses
 PDF.js 4.10.38 (Apache-2.0, `frontend/vendor/pdfjs/`, unmodified npm build; loaded on
 first use with a dynamic `import()`, one shared worker; no CDN at runtime).
 
-- Flow (`map.js`, `_tourBookOpen`): the generator's jsPDF document becomes one Blob
+- Flow (`map.js`, `_tourBookGenerate`): the generator's jsPDF document becomes one Blob
   (`doc.output('blob')`, no base64) held as `TOURBOOK_CURRENT` together with a signature of
   the tour state it was built from (rows, stages, weather icons, wind, overnight stops,
-  language). Reading again with an unchanged signature reopens that Blob without
-  regenerating; a changed tour, or "New version", goes through the options dialog.
-  Export → TourBook as PDF still downloads directly and also becomes the current TourBook.
+  language). Opening the workspace shows that Blob without regenerating; a changed tour is
+  marked out of date. Download PDF without a document creates one first (dialog).
+- Embedded (`viewer.mount(container)`): no back button, keys only when focus is inside,
+  toolbar layout by container queries (the viewer's own width).
 - Rendering: pages are laid out at their PDF size, rendered lazily (IntersectionObserver)
   nearest to the current page first, at most two at a time; zooming keeps the old canvas
   scaled until the sharper one replaces it; canvases more than three pages from the view

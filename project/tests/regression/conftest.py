@@ -46,6 +46,8 @@ def backend(monkeypatch, tmp_path):
     monkeypatch.setattr(backend_app, '_reverse_geocode_location',
                         lambda lat, lon, **k: {'label': f'P{lon:.2f}', 'name': f'P{lon:.2f}', 'country': ''})
     monkeypatch.setattr(backend_app.requests, 'get', no_network)
+    import cover_images  # uses its own HTTP session: block it too
+    monkeypatch.setattr(cover_images, 'http_get', no_network)
     for fn in ('fetch_daily_weather', 'fetch_daily_weather_same_day', 'fetch_daily_weather_window',
                'fetch_forecast_weather_window', 'fetch_hourly_weather_same_day',
                'fetch_hourly_forecast_weather_window'):

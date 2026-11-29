@@ -63,8 +63,7 @@ def test_task_tabs_switch_panels_without_requests_and_remember_the_tab(tour):
 def test_menus_open_close_and_hold_each_command_once(tour):
     page = tour.page
     for menu, items in {'tour': ['tourProjectOpenBtn', 'tourProjectSaveBtn', 'tourProjectSaveAsBtn', 'tourProjectImportGpxBtn', 'prefsExportGpx'],
-                        'route': ['tourSummaryFitAll'],
-                        'export': ['tourPlanExportPdfBtn', 'tourPlanExportExcelBtn', 'prefsExportTourCsv']}.items():
+                        'route': ['tourSummaryFitAll']}.items():
         btn = f'.wm-menu[data-menu="{menu}"] .wm-menu-btn'
         assert not page.locator(f'#{items[0]}').is_visible()
         page.click(btn)
@@ -76,6 +75,11 @@ def test_menus_open_close_and_hold_each_command_once(tour):
     page.click('.wm-menu[data-menu="tour"] .wm-menu-btn')
     page.mouse.click(900, 450)                                                   # outside click closes
     assert not page.locator('#tourProjectOpenBtn').is_visible()
+    # No Export menu: PDF, Excel and CSV live in the TourBook workspace, each exactly once.
+    assert page.locator('.wm-menu[data-menu="export"]').count() == 0
+    assert page.evaluate("['tourPlanExportPdfBtn', 'tourPlanExportExcelBtn', 'prefsExportTourCsv'].map(i =>"
+                         " document.querySelectorAll('#' + i).length === 1 && document.getElementById('wmZoneTourBook').contains(document.getElementById(i)))"
+                         ) == [True, True, True]
     # one TourBook: no separate TourBook/plan-variant management
     assert page.evaluate("document.querySelectorAll('#tourPlanManageBtn, #tourPlanManager, #tourPlanList').length") == 0
 
@@ -98,7 +102,7 @@ def test_tourbook_exports_work_without_gpx_export(export_tour, item):
     tour = export_tour
     page = tour.page
     n = len(tour.requests)
-    page.click('.wm-menu[data-menu="export"] .wm-menu-btn')
+    page.click('#navTourBook')                 # exports live in the TourBook workspace
     with page.expect_download(timeout=30000) as dl:
         page.click(f'#{item}')
         if 'Pdf' in item:                     # the PDF asks for its sections first

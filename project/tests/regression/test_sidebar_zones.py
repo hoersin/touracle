@@ -49,10 +49,11 @@ EXPLORE_ZONES = {
                         'settingsSave', 'settingsLoad', 'devDiagnosticsEnabled', 'wmSectionCalcGuide'],
 }
 TOUR_ZONES = {
-    # Sector 1 - Tour & TourBook: header, menus (Tour / Route / TourBook / Export), compact metadata
+    # Sector 1 - Tour: header, menus (Tour / Route / Stages panel), compact metadata. The TourBook and its
+    # exports (PDF, Excel, CSV) have their own primary tab (test_tourbook_workspace.py).
     'wmZonePrimary': ['tourProjectTitle', 'tourProjectStatus', 'tourProjectOpenBtn', 'tourProjectSaveBtn', 'tourProjectSaveAsBtn',
                       'tourProjectImportGpxBtn', 'prefsExportGpx', 'reverse', 'tourSummaryFitAll', 'routeColoringMode',
-                      'tourBookShowBtn', 'tourPlanExportPdfBtn', 'tourPlanExportExcelBtn', 'prefsExportTourCsv',
+                      'tourBookShowBtn',
                       'startDate', 'tourDays', 'arrivalDate', 'tourSidebarDays'],
     # Sector 2 - Tasks: Overnight / Weather / Simulation / Analysis
     'wmZoneContext': ['tourTab-overnight', 'tourTab-weather', 'tourTab-simulation', 'tourTab-analysis',

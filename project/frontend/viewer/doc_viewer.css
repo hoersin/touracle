@@ -16,6 +16,7 @@
   background: var(--docv-ground);
   color: var(--docv-ink);
   font: 13px/1.3 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  container: docv / inline-size;       /* the toolbar adapts to the viewer's own width */
 }
 .wm-docv[hidden] { display: none; }
 html.wm-docv-open, html.wm-docv-open body { overflow: hidden; }
@@ -166,18 +167,18 @@ html.wm-docv-open .wm-tourbook-pdf-dialog { z-index: 2460; }
 .wm-docv-print { display: none; }
 
 /* ------------------------------------------------------------- responsive --- */
-@media (max-width: 1180px) {
+@container docv (max-width: 1180px) {
   .wm-docv-labeled > span { display: none; }
   .wm-docv-labeled { padding: 0 8px; }
 }
-@media (max-width: 900px) {
+@container docv (max-width: 900px) {
   .wm-docv-bar { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
   .wm-docv-center { grid-column: 1 / -1; grid-row: 2; }
   .wm-docv-titles { display: none; }
   .wm-docv-thumbs { flex-basis: 128px; }
   .wm-docv-pages { padding: 14px 12px 28px; gap: 14px; }
 }
-@media (max-width: 560px) {
+@container docv (max-width: 560px) {
   .wm-docv-back span { display: none; }
   .wm-docv-btn[data-act="fitPage"], .wm-docv-btn[data-act="fitWidth"] { display: none; }
   .wm-docv-zoom { min-width: 3em; }
@@ -191,3 +192,9 @@ html.wm-docv-open .wm-tourbook-pdf-dialog { z-index: 2460; }
   .wm-docv-print img { display: block; width: 100%; height: auto; break-after: page; page-break-after: always; }
   .wm-docv-print img:last-child { break-after: auto; page-break-after: auto; }
 }
+
+/* ------------------------------------------------------------- embedded --- */
+.wm-docv.is-embedded { position: absolute; inset: 0; z-index: auto; }
+.wm-docv.is-embedded .wm-docv-back,
+.wm-docv.is-embedded .wm-docv-left > .wm-docv-div { display: none; }
+.wm-docv.is-embedded .wm-docv-titles { margin-left: 2px; }

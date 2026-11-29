@@ -20,19 +20,29 @@ Available file actions:
 - Save Tour
 - Save Tour As
 - Import GPX
-- Export TourBook (Excel/PDF). The PDF is a designed TourBook: cover with route map and key
-  figures, the daily stages with profiles, weather and notes, a large route map, climate
-  report, terrain & difficulty and a travel journal. A dialog lets you choose the sections
-  and the cover: Touracle suggests freely licensed landscape photos taken along your route
-  (Wikimedia Commons; credit printed on the cover) — switch between them or keep the
-  route-map cover.
-- Read TourBook (TourBook panel header, or Tour menu): opens the TourBook as a document
-  inside Touracle — no download, no external PDF program. The first time (and whenever the
-  tour has changed since) the same section/cover dialog appears; after that the current
-  TourBook opens directly. The viewer has page thumbnails, previous/next page (also ← / →,
-  Page Up / Page Down, Home / End), a page number field, zoom (also + / −, Ctrl + mouse
-  wheel or pinch), Fit page and Fit width, full screen, Print (the PDF itself), Download
-  and New version (choose sections and cover again). "Tour Planning" or Esc closes it.
+## TourBook (primary tab)
+The sidebar header has three tabs: Explore | Tour Planning | TourBook. TourBook opens the
+TourBook workspace for the loaded tour; Tour Planning brings you back exactly where you
+were (nothing is reloaded or changed). "Open TourBook" in the stage panel header does the
+same. The "Stages" button in Tour Planning shows or hides the day-by-day stage panel.
+
+In the workspace:
+- Create TourBook… / Update TourBook… / New version…: the options dialog (sections and
+  cover photo), then the PDF appears right away in the document area — no download, no
+  external PDF program. Touracle suggests six freely licensed photos from along your route
+  (iconic landscapes first, then monuments; Wikimedia Commons, Flickr via Openverse; credit
+  printed on the cover): click one (or use the arrow keys), or untick "Use this photo" to
+  keep the route-map cover.
+- Edition: Compact (overview, daily stages, route map), Standard (+ climate report,
+  terrain & difficulty) or Travel Edition (everything incl. the travel journal). The
+  dialog's checkboxes fine-tune it ("Custom").
+- Status: not created / up to date / out of date. When the tour has changed since the
+  TourBook was created, the document stays visible with a notice and an Update button.
+- Document: Download PDF (the shown document) and Print (the PDF itself).
+- Tour data: Excel (XLSX) and CSV of the tour days.
+- Viewer: page thumbnails, previous/next page (also ← / →, Page Up / Page Down, Home /
+  End), page number field, zoom (also + / −, Ctrl + mouse wheel or pinch), Fit page, Fit
+  width, full screen, Print, Download.
 
 ## Tour Planning (route mode)
 ### 1) Start

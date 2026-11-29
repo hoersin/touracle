@@ -4289,6 +4289,7 @@
         };
       },
       open: (opts) => _tourBookOpen(opts || {}),
+      generate: () => _tourBookGenerate(),
       renderCount: () => TOURBOOK_RENDER_COUNT,
       current: () => (TOURBOOK_CURRENT ? {
         fileName: TOURBOOK_CURRENT.fileName, pages: TOURBOOK_CURRENT.pages, size: TOURBOOK_CURRENT.blob.size,
@@ -4355,6 +4356,7 @@
   function _tourBookCoverQuery() {
     const points = [];
     const route = [];
+    const peakKm = [];
     try {
       const total = Array.isArray(ROUTE_CUM_DISTS) && ROUTE_CUM_DISTS.length ? Number(ROUTE_CUM_DISTS[ROUTE_CUM_DISTS.length - 1]) || 0 : 0;
       const at = (km, label) => {
@@ -4372,6 +4374,7 @@
           if (picked.every((j) => Math.abs(el.distKm[j] - el.distKm[i]) > total * 0.08)) picked.push(i);
         }
         picked.forEach((i, k) => at(el.distKm[i], k === 0 ? 'highest point' : 'peak'));
+        peakKm.push(...picked.map((i) => Number(el.distKm[i])));
       }
       // Evenly along the route, and the route line for the distance check.
       for (let k = 0; k < 8 && total > 0; k++) at(((k + 0.5) / 8) * total, 'route');
@@ -4389,9 +4392,27 @@
       let names = null;
       try { names = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (_) {}
       const terms = codes.map((c) => `${(names && names.of(c)) || c} landscape`);
-      return { points: points.slice(0, 12), terms: terms.slice(0, 4), route };
+      // Place names for sources without camera positions (Openverse): stage towns, those
+      // next to the tour's peaks first, then spread along the route.
+      const towns = [];
+      for (const d of rides) {
+        const name = String(d.endLocation || '').replace(/\s*[,(]\s*[A-Z]{2}\)?\s*$/, '').trim();
+        if (!name || /^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(name) || /\d+(\.\d+)?°/.test(name)) continue;
+        const km = Number(d.endKm) || 0;
+        const nearPeak = peakKm.length ? Math.min(...peakKm.map((p) => Math.abs(p - km))) : Infinity;
+        if (!towns.some((t) => t.name === name)) towns.push({ name, km, nearPeak });
+      }
+      const byPeak = towns.slice().sort((a, b) => a.nearPeak - b.nearPeak).slice(0, 2);
+      const rest = towns.filter((t) => !byPeak.includes(t));
+      const spread = [];
+      for (let k = 0; k < 3 && rest.length; k++) {
+        const t = rest[Math.min(rest.length - 1, Math.floor(((k + 0.5) / 3) * rest.length))];
+        if (!spread.includes(t)) spread.push(t);
+      }
+      const places = byPeak.concat(spread).map((t) => t.name).slice(0, 5);
+      return { points: points.slice(0, 12), terms: terms.slice(0, 4), route, places };
     } catch (_) {
-      return { points, terms: [], route };
+      return { points, terms: [], route, places: [] };
     }
   }
 
@@ -4484,12 +4505,11 @@
         <h4 id="wmTourbookPdfTitle"></h4>
         <p class="wm-tourbook-pdf-dialog-copy" data-role="intro"></p>
         <div class="wm-tourbook-pdf-cover" data-role="cover">
-          <div class="wm-tourbook-pdf-cover-frame">
-            <img data-role="cover-img" alt="" hidden>
-            <span class="wm-tourbook-pdf-cover-status" data-role="cover-status"></span>
-            <button type="button" class="wm-tourbook-pdf-cover-nav" data-role="cover-prev" hidden>‹</button>
-            <button type="button" class="wm-tourbook-pdf-cover-nav" data-role="cover-next" hidden>›</button>
+          <div class="wm-tourbook-pdf-cover-head">
+            <strong data-role="cover-heading"></strong>
+            <span class="wm-tourbook-pdf-cover-status" data-role="cover-status" aria-live="polite"></span>
           </div>
+          <div class="wm-tourbook-pdf-cover-grid" data-role="cover-grid" role="radiogroup"></div>
           <label class="wm-tourbook-pdf-cover-use"><input type="checkbox" data-role="cover-use"> <span data-role="cover-use-label"></span></label>
           <small class="wm-tourbook-pdf-cover-credit" data-role="cover-credit"></small>
         </div>
@@ -4534,6 +4554,8 @@
         }
         const sync = () => { q('create').disabled = !list.querySelector('input:checked'); };
         q('cover-use-label').textContent = i18nT('pdf.cover.use');
+        q('cover-heading').textContent = i18nT('pdf.cover.heading');
+        q('cover-grid').setAttribute('aria-label', i18nT('pdf.cover.heading'));
         list.addEventListener('change', sync);
         sync();
       },
@@ -4541,27 +4563,59 @@
       showCover() {
         const st = dialog.cover;
         const c = st.candidates[st.idx] || null;
-        const img = q('cover-img');
+        const grid = q('cover-grid');
         q('cover-use-label').textContent = i18nT('pdf.cover.use');
         q('cover-use').disabled = !c;
         q('cover-use').checked = !!(c && st.use);
-        q('cover-prev').hidden = q('cover-next').hidden = st.candidates.length < 2;
         root.querySelector('.wm-tourbook-pdf-cover').classList.toggle('is-off', !(c && st.use));
-        if (!c) {
-          img.hidden = true;
-          q('cover-credit').textContent = '';
-          return;
+        grid.hidden = !st.searching && !st.candidates.length;
+        // One tile per candidate (a 2 x 3 grid), placeholders while searching.
+        const want = st.searching ? 6 : st.candidates.length;
+        const sig = st.searching ? 'searching' : st.candidates.map((x) => x.id).join('|');
+        if (grid.dataset.sig !== sig) {
+          grid.dataset.sig = sig;
+          grid.innerHTML = '';
+          for (let i = 0; i < want; i++) {
+            const cand = st.searching ? null : st.candidates[i];
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'wm-tourbook-pdf-cover-option' + (cand ? '' : ' is-skeleton');
+            b.setAttribute('role', 'radio');
+            if (cand) {
+              b.setAttribute('data-role', 'cover-option');
+              b.dataset.idx = String(i);
+              b.dataset.id = cand.id;
+              const label = i18nT('pdf.cover.option', { n: i + 1, title: cand.title || '' });
+              b.setAttribute('aria-label', label);
+              b.title = `${cand.title || ''}\n${cand.author || ''} · ${cand.license || ''} · ${cand.source || ''}`;
+              const img = document.createElement('img');
+              img.alt = '';
+              img.decoding = 'async';
+              img.addEventListener('load', () => img.classList.add('is-loaded'));
+              img.addEventListener('error', () => b.classList.add('is-broken'));
+              img.src = `/api/cover_images/${encodeURIComponent(cand.id)}/image?kind=preview`;
+              b.appendChild(img);
+            } else {
+              b.disabled = true;
+              b.setAttribute('aria-hidden', 'true');
+            }
+            grid.appendChild(b);
+          }
         }
-        img.hidden = false;
-        img.src = `/api/cover_images/${encodeURIComponent(c.id)}/image?kind=preview`;
-        img.alt = String(c.title || '');
-        q('cover-status').textContent = st.candidates.length > 1 ? i18nT('pdf.cover.count', { n: st.idx + 1, total: st.candidates.length }) : '';
-        q('cover-credit').textContent = i18nT('pdf.cover.credit', { title: c.title || '', author: c.author || '', license: c.license || '', source: c.source || '' });
+        for (const b of grid.querySelectorAll('[data-role="cover-option"]')) {
+          const on = Number(b.dataset.idx) === st.idx && !!st.use;
+          b.classList.toggle('is-selected', Number(b.dataset.idx) === st.idx);
+          b.setAttribute('aria-checked', on ? 'true' : 'false');
+          b.tabIndex = Number(b.dataset.idx) === st.idx ? 0 : -1;
+        }
+        q('cover-credit').textContent = c
+          ? i18nT('pdf.cover.credit', { title: c.title || '', author: c.author || '', license: c.license || '', source: c.source || '' })
+          : '';
       },
       async loadCover() {
         const st = dialog.cover;
         const token = ++st.token;
-        st.candidates = []; st.idx = 0; st.use = false;
+        st.candidates = []; st.idx = 0; st.use = false; st.searching = true;
         q('cover-status').textContent = i18nT('pdf.cover.searching');
         dialog.showCover();
         const saved = _tourBookCoverChoice();
@@ -4571,8 +4625,9 @@
           const m = await _tourBookCoverMeta(saved);       // keep an earlier choice
           if (m) list = [m].concat(list);
         }
-        st.candidates = list;
-        st.idx = Math.max(0, list.findIndex((c) => c.id === saved));
+        st.candidates = list.slice(0, 6);
+        st.searching = false;
+        st.idx = Math.max(0, st.candidates.findIndex((c) => c.id === saved));
         st.use = list.length > 0 && saved !== 'map';
         q('cover-status').textContent = list.length ? '' : i18nT('pdf.cover.none');
         dialog.showCover();
@@ -4592,15 +4647,25 @@
       },
     };
     q('cancel').addEventListener('click', () => dialog.close(null));
-    const step = (d) => {
+    const choose = (i, focus) => {
       const st = dialog.cover;
-      if (st.candidates.length < 2) return;
-      st.idx = (st.idx + d + st.candidates.length) % st.candidates.length;
+      if (!st.candidates[i]) return;
+      st.idx = i;
       st.use = true;
       dialog.showCover();
+      if (focus) { try { q('cover-grid').querySelector(`[data-idx="${i}"]`).focus(); } catch (_) {} }
     };
-    q('cover-prev').addEventListener('click', () => step(-1));
-    q('cover-next').addEventListener('click', () => step(1));
+    q('cover-grid').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-role="cover-option"]');
+      if (b) choose(Number(b.dataset.idx));
+    });
+    q('cover-grid').addEventListener('keydown', (e) => {
+      const n = dialog.cover.candidates.length;
+      const d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 }[e.key];
+      if (!d || !n) return;
+      e.preventDefault();
+      choose(Math.max(0, Math.min(n - 1, dialog.cover.idx + d)), true);
+    });
     q('cover-use').addEventListener('change', () => { dialog.cover.use = q('cover-use').checked; dialog.showCover(); });
     q('create').addEventListener('click', () => {
       const ids = Array.from(root.querySelectorAll('[data-role="sections"] input[type=checkbox]:checked')).map((b) => b.value);
@@ -4674,68 +4739,297 @@
       pages: Array.isArray(result.pages) ? result.pages.length : 0,
       sections: choice.sections.slice(),
       coverId: result.cover ? result.cover.id : null,
+      cover: result.cover && choice.cover ? {
+        id: choice.cover.id, title: String(choice.cover.title || ''), author: String(choice.cover.author || ''),
+        license: String(choice.cover.license || ''), source: String(choice.cover.source || ''),
+      } : null,
     };
     return TOURBOOK_CURRENT;
   }
 
-  function _tourBookViewerOptions(current) {
-    let meta = '';
+  function _tourBookCreatedLabel(current) {
     try {
-      meta = i18nT('viewer.created', { time: current.createdAt.toLocaleTimeString(_exportLocale() || undefined, { hour: '2-digit', minute: '2-digit' }) });
-    } catch (_) {}
+      return current.createdAt.toLocaleTimeString(_exportLocale() || undefined, { hour: '2-digit', minute: '2-digit' });
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function _tourBookViewerOptions(current) {
     return {
       blob: current.blob,
       fileName: current.fileName,
       title: i18nT('menu.tourbook'),
       name: current.title,
-      meta,
-      actions: [{ id: 'tourbook-new', labelKey: 'viewer.newVersion', titleKey: 'viewer.newVersionTitle', icon: 'refresh', onClick: () => _tourBookOpen({ fresh: true }) }],
+      meta: i18nT('viewer.created', { time: _tourBookCreatedLabel(current) }),
+      actions: [],
     };
   }
 
-  let TOURBOOK_OPENING = false;
-  /** Read TourBook: shows the current PDF, or asks for sections and creates it first. */
-  async function _tourBookOpen(opts = {}) {
-    if (TOURBOOK_OPENING) return;
-    if (!_tourPlanExportRows().length) {
+  // Presets: named section bundles; the checkboxes of the options dialog fine-tune them.
+  const TOURBOOK_PRESET_KEY = 'wm_tourbook_preset_v1';
+  const TOURBOOK_PRESETS = {
+    compact: ['overview', 'roadbook', 'map'],
+    standard: ['overview', 'roadbook', 'map', 'climate', 'terrain'],
+    travel: ['overview', 'roadbook', 'map', 'climate', 'terrain', 'journal'],
+  };
+
+  function _tourBookPresetOf(sections) {
+    const set = new Set(sections || []);
+    for (const [key, list] of Object.entries(TOURBOOK_PRESETS)) {
+      if (list.length === set.size && list.every((id) => set.has(id))) return key;
+    }
+    return 'custom';
+  }
+
+  function _tourBookApplyPreset(key) {
+    if (!TOURBOOK_PRESETS[key]) return;
+    try {
+      localStorage.setItem(TOURBOOK_PDF_SECTIONS_KEY, JSON.stringify(TOURBOOK_PRESETS[key]));
+      localStorage.setItem(TOURBOOK_PRESET_KEY, key);
+    } catch (_) {}
+    _tourBookWorkspaceRender();
+  }
+
+  // ------------------------------------------------------- TourBook workspace ---
+  // The primary navigation tab "TourBook" (index.html sets body[data-workspace]) shows
+  // this workspace on top of Tour Planning: TourBook controls in the sidebar, the
+  // document in the integrated viewer. Tour Planning keeps its state underneath.
+  const TBW = { open: false, mounted: false, busy: false };
+
+  function _tourBookWorkspaceIsOpen() {
+    return document.body && document.body.dataset && document.body.dataset.workspace === 'tourbook';
+  }
+
+  function _tourBookOpenWorkspace() {
+    try {
+      if (window.WM && typeof window.WM.setWorkspace === 'function') window.WM.setWorkspace('tourbook');
+      else { document.body.dataset.workspace = 'tourbook'; _tourBookWorkspaceEnter(); }
+    } catch (_) {}
+  }
+
+  function _tourBookViewer() {
+    const viewer = window.TouracleDocViewer ? window.TouracleDocViewer.shared() : null;
+    if (viewer && !TBW.mounted) {
+      const area = document.getElementById('tbwDocArea');
+      if (area) { viewer.mount(area); TBW.mounted = true; }
+    }
+    return viewer;
+  }
+
+  function _tourBookWorkspaceEnter() {
+    TBW.open = true;
+    _tourBookWorkspaceRender();
+    _tourBookWorkspaceShowDocument();
+  }
+
+  function _tourBookWorkspaceLeave() {
+    TBW.open = false;
+    const viewer = window.TouracleDocViewer ? window.TouracleDocViewer.shared() : null;
+    // Free the rendered pages; the PDF itself (TOURBOOK_CURRENT) stays for the next visit.
+    if (viewer && viewer.isOpen && !TBW.busy) viewer.close();
+  }
+
+  function _tourBookWorkspaceShowDocument() {
+    const viewer = _tourBookViewer();
+    const empty = document.getElementById('tbwEmpty');
+    const hasTour = _tourPlanExportRows().length > 0;
+    const current = hasTour ? TOURBOOK_CURRENT : null;
+    if (current && viewer) {
+      if (empty) empty.hidden = true;
+      viewer.open(_tourBookViewerOptions(current));
+    } else if (!TBW.busy) {
+      if (viewer && viewer.isOpen) viewer.close();
+      _tourBookWorkspaceRenderEmpty(hasTour);
+    }
+  }
+
+  function _tourBookWorkspaceRenderEmpty(hasTour) {
+    const empty = document.getElementById('tbwEmpty');
+    if (!empty) return;
+    const q = (r) => empty.querySelector(`[data-role="${r}"]`);
+    empty.hidden = false;
+    q('title').textContent = i18nT(hasTour ? 'tbw.empty.title' : 'tbw.empty.noTourTitle');
+    q('text').textContent = i18nT(hasTour ? 'tbw.empty.text' : 'tbw.empty.noTourText');
+    q('action').textContent = i18nT(hasTour ? 'tbw.create' : 'tbw.empty.back');
+    q('action').dataset.act = hasTour ? 'create' : 'back';
+  }
+
+  function _tourBookWorkspaceRender() {
+    const root = document.getElementById('wmZoneTourBook');
+    if (!root) return;
+    const rows = _tourPlanExportRows();
+    const hasTour = rows.length > 0;
+    const current = hasTour ? TOURBOOK_CURRENT : null;
+    const isCurrent = !!(current && _tourBookIsCurrent());
+    const title = document.getElementById('tbwTourTitle');
+    if (title) title.textContent = hasTour ? String(_tourPlanExportSummary(rows).title || '') : i18nT('tbw.noTour');
+    const status = document.getElementById('tbwStatus');
+    if (status) {
+      const state = !hasTour ? 'notour' : (!current ? 'none' : (isCurrent ? 'current' : 'outdated'));
+      status.dataset.state = state;
+      status.textContent = state === 'notour' ? i18nT('tbw.empty.noTourText')
+        : state === 'none' ? i18nT('tbw.status.none')
+          : state === 'current' ? i18nT('tbw.status.current', { time: _tourBookCreatedLabel(current), pages: current.pages })
+            : i18nT('tbw.status.outdated', { time: _tourBookCreatedLabel(current) });
+    }
+    const create = document.getElementById('tourBookCreateBtn');
+    if (create) {
+      create.disabled = !hasTour || TBW.busy;
+      create.querySelector('[data-role="label"]').textContent = i18nT(!current ? 'tbw.create' : (isCurrent ? 'tbw.newVersion' : 'tbw.update'));
+    }
+    // Edition preset and the contents it stands for.
+    const sections = _tourBookPdfSections();
+    const preset = _tourBookPresetOf(sections);
+    for (const b of root.querySelectorAll('[data-preset]')) {
+      const on = b.dataset.preset === preset;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+    const note = document.getElementById('tbwPresetNote');
+    if (note) note.textContent = i18nT(`tbw.presetNote.${preset}`);
+    const list = document.getElementById('tbwContents');
+    if (list && window.TouracleTourBook && typeof window.TouracleTourBook.SECTIONS === 'function') {
+      list.innerHTML = '';
+      const chosen = new Set(sections);
+      for (const sec of window.TouracleTourBook.SECTIONS()) {
+        const li = document.createElement('li');
+        li.textContent = i18nT(sec.labelKey);
+        li.classList.toggle('is-off', !chosen.has(sec.id));
+        li.dataset.section = sec.id;
+        list.appendChild(li);
+      }
+    }
+    // Cover of the current document.
+    const cover = document.getElementById('tbwCover');
+    if (cover) {
+      cover.innerHTML = '';
+      if (current && current.cover) {
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = `/api/cover_images/${encodeURIComponent(current.cover.id)}/image?kind=preview`;
+        const credit = document.createElement('span');
+        credit.textContent = i18nT('pdf.cover.credit', current.cover);
+        cover.append(img, credit);
+      } else {
+        const span = document.createElement('span');
+        span.textContent = i18nT(current ? 'tbw.coverMap' : 'tbw.coverLater');
+        cover.appendChild(span);
+      }
+    }
+    for (const id of ['tourBookPrintBtn']) {
+      const b = document.getElementById(id);
+      if (b) b.disabled = !current || TBW.busy;
+    }
+    for (const id of ['tourPlanExportPdfBtn', 'tourPlanExportExcelBtn', 'prefsExportTourCsv']) {
+      const b = document.getElementById(id);
+      if (b) b.disabled = !hasTour || TBW.busy;
+    }
+    // Notice above an outdated document.
+    const notice = document.getElementById('tbwNotice');
+    if (notice) {
+      notice.hidden = !(current && !isCurrent);
+      notice.querySelector('[data-role="text"]').textContent = i18nT('tbw.notice');
+      notice.querySelector('[data-role="update"]').textContent = i18nT('tbw.noticeAction');
+    }
+  }
+
+  /** Create / update: the options dialog (sections, cover), then the PDF in the viewer. */
+  async function _tourBookGenerate() {
+    if (TBW.busy) return;
+    if (!_tourPlanExportRows().length) return;
+    if (!_tourBookPdfAvailable()) {
+      _tourPlanExportPdfLegacy();
+      return;
+    }
+    const choice = await _tourBookPdfEnsureDialog().open();
+    if (!choice) return;                // cancelled: the shown document stays
+    try { localStorage.setItem(TOURBOOK_PDF_SECTIONS_KEY, JSON.stringify(choice.sections)); } catch (_) {}
+    try { localStorage.setItem(TOURBOOK_PRESET_KEY, _tourBookPresetOf(choice.sections)); } catch (_) {}
+    if (choice.coverChoice) _tourBookSaveCoverChoice(choice.coverChoice);
+    const viewer = _tourBookViewer();
+    const empty = document.getElementById('tbwEmpty');
+    if (empty) empty.hidden = true;
+    TBW.busy = true;
+    _tourBookWorkspaceRender();
+    if (viewer) viewer.showPending({ title: i18nT('menu.tourbook'), name: _tourPlanExportSummary(_tourPlanExportRows()).title, message: i18nT('viewer.creating') });
+    let current = null;
+    try {
+      current = await _tourBookCreateDocument(choice);
+    } catch (e) {
+      _diagLog('ERROR', 'Export', `TourBook PDF failed, using the table PDF: ${e && e.message ? e.message : e}`);
+      try { console.error(e); } catch (_) {}
+      TBW.busy = false;
+      if (viewer) viewer.close();
+      _tourBookWorkspaceRender();
+      _tourBookWorkspaceShowDocument();
+      _tourPlanExportPdfLegacy();
+      return;
+    }
+    TBW.busy = false;
+    _tourBookWorkspaceRender();
+    if (!current) {
+      if (viewer) viewer.clearPending();
+      _tourBookWorkspaceShowDocument();
       alert(TOUR_EXPORT_STRINGS.noData);
       return;
     }
-    const viewer = window.TouracleDocViewer ? window.TouracleDocViewer.shared() : null;
-    if (!viewer || !_tourBookPdfAvailable()) {
-      _tourPlanExportPdf();            // no viewer / generator: the classic download
+    if (_tourBookWorkspaceIsOpen() && viewer) await viewer.open(_tourBookViewerOptions(current));
+  }
+
+  /** Open TourBook (panel header, hook): the workspace; it shows the current document. */
+  async function _tourBookOpen(opts = {}) {
+    _tourBookOpenWorkspace();
+    if (opts.fresh) await _tourBookGenerate();
+  }
+
+  /** Download PDF: the current TourBook; without one, it is created first (dialog). */
+  async function _tourBookDownloadPdf() {
+    if (TOURBOOK_CURRENT && _tourPlanExportRows().length) {
+      _tourBookDownloadBlob(TOURBOOK_CURRENT.blob, TOURBOOK_CURRENT.fileName);
       return;
     }
-    if (!opts.fresh && _tourBookIsCurrent()) {
-      viewer.open(_tourBookViewerOptions(TOURBOOK_CURRENT));
-      return;
+    await _tourPlanExportPdf();
+    if (_tourBookWorkspaceIsOpen()) { _tourBookWorkspaceRender(); _tourBookWorkspaceShowDocument(); }
+  }
+
+  function _initTourBookWorkspace() {
+    window.addEventListener('wm:workspacechange', (e) => {
+      const ws = e && e.detail ? e.detail.workspace : '';
+      if (ws === 'tourbook') _tourBookWorkspaceEnter();
+      else if (TBW.open) _tourBookWorkspaceLeave();
+    });
+    window.addEventListener('wm:modechange', (e) => {
+      if (e && e.detail && e.detail.mode !== 'tour' && TBW.open) _tourBookWorkspaceLeave();
+    });
+    window.addEventListener('wm:languagechange', () => {
+      if (!TBW.open) return;
+      _tourBookWorkspaceRender();
+      const empty = document.getElementById('tbwEmpty');
+      if (empty && !empty.hidden) _tourBookWorkspaceRenderEmpty(_tourPlanExportRows().length > 0);
+    });
+    const zone = document.getElementById('wmZoneTourBook');
+    if (zone) {
+      zone.addEventListener('click', (e) => {
+        const p = e.target.closest('[data-preset]');
+        if (p) _tourBookApplyPreset(p.dataset.preset);
+      });
     }
-    TOURBOOK_OPENING = true;
-    try {
-      const choice = await _tourBookPdfEnsureDialog().open();
-      if (!choice) return;             // cancelled: an open viewer keeps its document
-      try { localStorage.setItem(TOURBOOK_PDF_SECTIONS_KEY, JSON.stringify(choice.sections)); } catch (_) {}
-      if (choice.coverChoice) _tourBookSaveCoverChoice(choice.coverChoice);
-      viewer.showPending({ title: i18nT('menu.tourbook'), name: _tourPlanExportSummary(_tourPlanExportRows()).title, message: i18nT('viewer.creating') });
-      let current = null;
-      try {
-        current = await _tourBookCreateDocument(choice);
-      } catch (e) {
-        _diagLog('ERROR', 'Export', `TourBook PDF failed, using the table PDF: ${e && e.message ? e.message : e}`);
-        try { console.error(e); } catch (_) {}
-        viewer.close();
-        _tourPlanExportPdfLegacy();
-        return;
-      }
-      if (!current) {
-        viewer.clearPending();
-        alert(TOUR_EXPORT_STRINGS.noData);
-        return;
-      }
-      await viewer.open(_tourBookViewerOptions(current));
-    } finally {
-      TOURBOOK_OPENING = false;
-    }
+    const create = document.getElementById('tourBookCreateBtn');
+    if (create) create.addEventListener('click', () => { _tourBookGenerate(); });
+    const print = document.getElementById('tourBookPrintBtn');
+    if (print) print.addEventListener('click', () => {
+      const viewer = _tourBookViewer();
+      if (viewer && viewer.isOpen && viewer.doc) viewer.print();
+    });
+    const ws = document.getElementById('tourBookWorkspace');
+    if (ws) ws.addEventListener('click', (e) => {
+      const b = e.target.closest('#tbwEmpty [data-role="action"], #tbwNotice [data-role="update"]');
+      if (!b) return;
+      if (b.dataset.act === 'back') { try { window.WM.setWorkspace(''); } catch (_) {} return; }
+      _tourBookGenerate();
+    });
+    if (_tourBookWorkspaceIsOpen()) _tourBookWorkspaceEnter();
   }
 
   async function _tourPlanExportPdf() {
@@ -4928,13 +5222,12 @@
       }
       if (tourPlanExportPdfBtn) {
         tourPlanExportPdfBtn.addEventListener('click', () => {
-          _tourPlanExportPdf();
+          _tourBookDownloadPdf();
         });
       }
-      for (const id of ['tourBookReadBtn', 'tourBookReadMenuBtn']) {
-        const b = document.getElementById(id);
-        if (b) b.addEventListener('click', () => { _tourBookOpen(); });
-      }
+      const readBtn = document.getElementById('tourBookReadBtn');
+      if (readBtn) readBtn.addEventListener('click', () => { _tourBookOpen(); });
+      try { _initTourBookWorkspace(); } catch (e) { try { console.error(e); } catch (_) {} }
     } catch (_) {}
   }
 
