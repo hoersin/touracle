@@ -1745,6 +1745,8 @@
     .wm-plan-btn:hover {
       background: rgba(15,118,110,0.14);
     }
+    .wm-plan-btn-read { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; font-size: 11.5px; }
+    .wm-plan-btn-read svg { width: 15px; height: 15px; flex: none; }
     .wm-plan-dirty {
       display: none;
       font-size: 10px;
@@ -4481,6 +4483,7 @@
       .wm-pw-card-k, .wm-pw-card-n { font-size: 11.5px; }
     }
   </style>
+  <link rel="stylesheet" href="/frontend/viewer/doc_viewer.css?v=1">
 </head>
 <body>
 
@@ -4570,6 +4573,8 @@
     <div class="wm-menu-sep" role="separator"></div>
     <button id="tourProjectImportGpxBtn" type="button" class="wm-menu-item" role="menuitem"><span data-i18n="menu.tour.importGpx">Import GPX…</span></button>
     <button type="button" id="prefsExportGpx" class="wm-menu-item" role="menuitem"><span data-i18n="menu.tour.exportGpx">Export GPX</span></button>
+    <div class="wm-menu-sep" role="separator"></div>
+    <button id="tourBookReadMenuBtn" type="button" class="wm-menu-item" role="menuitem"><span data-i18n="menu.tour.readTourbook">Read TourBook</span></button>
   </div>
 </div>
     <div class="wm-menu" data-menu="route">
@@ -5259,7 +5264,7 @@
             </div>
             <div class="wm-roadbook-head-tools">
               <span id="tourPlanDirty" class="wm-plan-dirty" aria-live="polite" data-i18n="tourbook.unsaved">Unsaved</span>
-              
+              <button type="button" id="tourBookReadBtn" class="wm-plan-btn wm-plan-btn-read" data-i18n-title="tourbook.readTitle" title="Open the TourBook as a document in Touracle"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10.3 5.2 7.9 4.5 4 4.5v13c3.9 0 6.3.7 8 2 1.7-1.3 4.1-2 8-2v-13c-3.9 0-6.3.7-8 2zM12 6.5v13"/></svg><span data-i18n="tourbook.read">Read TourBook</span></button>
             </div>
           </div>
           
@@ -5351,6 +5356,7 @@
   <script src="/frontend/tourbook/tourbook_components.js?v=1"></script>
   <script src="/frontend/tourbook/tourbook_pages.js?v=1"></script>
   <script src="/frontend/tourbook/tourbook_pdf.js?v=1"></script>
+  <script src="/frontend/viewer/doc_viewer.js?v=1"></script>
   <script src="/frontend/temperature_scale.js?v=1"></script>
   <script src="/frontend/config/basemaps.js?v=1"></script>
   <script src="/frontend/diagnostics.js?v=1"></script>

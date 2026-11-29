@@ -4288,6 +4288,12 @@
           cover: r.cover,
         };
       },
+      open: (opts) => _tourBookOpen(opts || {}),
+      renderCount: () => TOURBOOK_RENDER_COUNT,
+      current: () => (TOURBOOK_CURRENT ? {
+        fileName: TOURBOOK_CURRENT.fileName, pages: TOURBOOK_CURRENT.pages, size: TOURBOOK_CURRENT.blob.size,
+        sections: TOURBOOK_CURRENT.sections.slice(), coverId: TOURBOOK_CURRENT.coverId, isCurrent: _tourBookIsCurrent(),
+      } : null),
     };
   } catch (_) {}
 
@@ -4433,7 +4439,9 @@
     }
   }
 
+  let TOURBOOK_RENDER_COUNT = 0;
   async function _tourBookPdfRender(sections, opts = {}) {
+    TOURBOOK_RENDER_COUNT += 1;
     const lang = (() => { try { return window.WM_I18N ? window.WM_I18N.getLanguage() : 'en'; } catch (_) { return 'en'; } })();
     // The embedded font has no CJK glyphs: a Chinese UI exports the PDF in English.
     EXPORT_LANG = (lang === 'zh-CN') ? 'en' : null;
@@ -4607,6 +4615,129 @@
     return dialog;
   }
 
+  // ----------------------------------------------------------- TourBook viewer ---
+  // The current TourBook PDF of this session: one Blob, shown by the integrated viewer
+  // (frontend/viewer/doc_viewer.js) and downloaded from it. Its signature records the
+  // tour state it was created from; a changed tour makes it outdated.
+  let TOURBOOK_CURRENT = null;   // { blob, fileName, title, signature, createdAt, pages, sections, coverId }
+
+  /** Cheap fingerprint of everything the TourBook is built from. */
+  function _tourBookSignature() {
+    try {
+      const rows = _tourPlanExportRows();
+      const model = ROADBOOK_CACHE && Array.isArray(ROADBOOK_CACHE.days) ? ROADBOOK_CACHE : _roadbookBuild(LAST_PROFILE || null);
+      const days = Array.isArray(model && model.days) ? model.days : [];
+      const stages = days.map((d) => {
+        const w = d && d.weather && typeof d.weather === 'object' ? d.weather : {};
+        return [String(d && d.key || ''), Number(d && d.startKm) || 0, Number(d && d.endKm) || 0,
+          String(w.iconClass || ''), w.lucky, _overnightStopsForStage(String(d && d.key || ''))];
+      });
+      const wind = (Array.isArray(LAST_TOUR_DAY_SUMMARIES) ? LAST_TOUR_DAY_SUMMARIES : [])
+        .map((x) => (x ? [x.wind_mean, x.eff_mean] : null));
+      const lang = (() => { try { return window.WM_I18N.getLanguage(); } catch (_) { return 'en'; } })();
+      return JSON.stringify([_tourBookTourKey(), lang, rows, stages, wind]);
+    } catch (_) {
+      return `x${Date.now()}`;
+    }
+  }
+
+  function _tourBookIsCurrent() {
+    return !!(TOURBOOK_CURRENT && TOURBOOK_CURRENT.signature === _tourBookSignature());
+  }
+
+  function _tourBookDownloadBlob(blob, fileName) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.hidden = true;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  /** Generates the TourBook for a dialog choice and keeps it as the current document. */
+  async function _tourBookCreateDocument(choice) {
+    const signature = _tourBookSignature();
+    const rows = _tourPlanExportRows();
+    const summary = _tourPlanExportSummary(rows);
+    const result = await _tourBookPdfRender(choice.sections, { cover: choice.cover });
+    if (!result) return null;
+    const blob = result.doc.output('blob');
+    TOURBOOK_CURRENT = {
+      blob,
+      fileName: _tourBookPdfFileName(),
+      title: String(summary.title || TOUR_EXPORT_STRINGS.fallbackTitle),
+      signature,
+      createdAt: new Date(),
+      pages: Array.isArray(result.pages) ? result.pages.length : 0,
+      sections: choice.sections.slice(),
+      coverId: result.cover ? result.cover.id : null,
+    };
+    return TOURBOOK_CURRENT;
+  }
+
+  function _tourBookViewerOptions(current) {
+    let meta = '';
+    try {
+      meta = i18nT('viewer.created', { time: current.createdAt.toLocaleTimeString(_exportLocale() || undefined, { hour: '2-digit', minute: '2-digit' }) });
+    } catch (_) {}
+    return {
+      blob: current.blob,
+      fileName: current.fileName,
+      title: i18nT('menu.tourbook'),
+      name: current.title,
+      meta,
+      actions: [{ id: 'tourbook-new', labelKey: 'viewer.newVersion', titleKey: 'viewer.newVersionTitle', icon: 'refresh', onClick: () => _tourBookOpen({ fresh: true }) }],
+    };
+  }
+
+  let TOURBOOK_OPENING = false;
+  /** Read TourBook: shows the current PDF, or asks for sections and creates it first. */
+  async function _tourBookOpen(opts = {}) {
+    if (TOURBOOK_OPENING) return;
+    if (!_tourPlanExportRows().length) {
+      alert(TOUR_EXPORT_STRINGS.noData);
+      return;
+    }
+    const viewer = window.TouracleDocViewer ? window.TouracleDocViewer.shared() : null;
+    if (!viewer || !_tourBookPdfAvailable()) {
+      _tourPlanExportPdf();            // no viewer / generator: the classic download
+      return;
+    }
+    if (!opts.fresh && _tourBookIsCurrent()) {
+      viewer.open(_tourBookViewerOptions(TOURBOOK_CURRENT));
+      return;
+    }
+    TOURBOOK_OPENING = true;
+    try {
+      const choice = await _tourBookPdfEnsureDialog().open();
+      if (!choice) return;             // cancelled: an open viewer keeps its document
+      try { localStorage.setItem(TOURBOOK_PDF_SECTIONS_KEY, JSON.stringify(choice.sections)); } catch (_) {}
+      if (choice.coverChoice) _tourBookSaveCoverChoice(choice.coverChoice);
+      viewer.showPending({ title: i18nT('menu.tourbook'), name: _tourPlanExportSummary(_tourPlanExportRows()).title, message: i18nT('viewer.creating') });
+      let current = null;
+      try {
+        current = await _tourBookCreateDocument(choice);
+      } catch (e) {
+        _diagLog('ERROR', 'Export', `TourBook PDF failed, using the table PDF: ${e && e.message ? e.message : e}`);
+        try { console.error(e); } catch (_) {}
+        viewer.close();
+        _tourPlanExportPdfLegacy();
+        return;
+      }
+      if (!current) {
+        viewer.clearPending();
+        alert(TOUR_EXPORT_STRINGS.noData);
+        return;
+      }
+      await viewer.open(_tourBookViewerOptions(current));
+    } finally {
+      TOURBOOK_OPENING = false;
+    }
+  }
+
   async function _tourPlanExportPdf() {
     if (!_tourPlanExportRows().length) {
       alert(TOUR_EXPORT_STRINGS.noData);
@@ -4624,12 +4755,12 @@
     const prevStatus = sseStatus ? String(sseStatus.textContent || '') : '';
     try {
       if (sseStatus) sseStatus.textContent = i18nT('pdf.dialog.creating');
-      const result = await _tourBookPdfRender(sections, { cover: choice.cover });
-      if (!result) {
+      const current = await _tourBookCreateDocument(choice);
+      if (!current) {
         alert(TOUR_EXPORT_STRINGS.noData);
         return;
       }
-      result.doc.save(_tourBookPdfFileName());
+      _tourBookDownloadBlob(current.blob, current.fileName);
     } catch (e) {
       _diagLog('ERROR', 'Export', `TourBook PDF failed, using the table PDF: ${e && e.message ? e.message : e}`);
       try { console.error(e); } catch (_) {}
@@ -4799,6 +4930,10 @@
         tourPlanExportPdfBtn.addEventListener('click', () => {
           _tourPlanExportPdf();
         });
+      }
+      for (const id of ['tourBookReadBtn', 'tourBookReadMenuBtn']) {
+        const b = document.getElementById(id);
+        if (b) b.addEventListener('click', () => { _tourBookOpen(); });
       }
     } catch (_) {}
   }

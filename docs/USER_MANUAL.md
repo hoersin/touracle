@@ -26,6 +26,13 @@ Available file actions:
   and the cover: Touracle suggests freely licensed landscape photos taken along your route
   (Wikimedia Commons; credit printed on the cover) — switch between them or keep the
   route-map cover.
+- Read TourBook (TourBook panel header, or Tour menu): opens the TourBook as a document
+  inside Touracle — no download, no external PDF program. The first time (and whenever the
+  tour has changed since) the same section/cover dialog appears; after that the current
+  TourBook opens directly. The viewer has page thumbnails, previous/next page (also ← / →,
+  Page Up / Page Down, Home / End), a page number field, zoom (also + / −, Ctrl + mouse
+  wheel or pinch), Fit page and Fit width, full screen, Print (the PDF itself), Download
+  and New version (choose sections and cover again). "Tour Planning" or Esc closes it.
 
 ## Tour Planning (route mode)
 ### 1) Start

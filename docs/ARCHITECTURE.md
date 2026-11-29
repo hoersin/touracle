@@ -11,6 +11,7 @@ Location: `project/frontend/`
 - `sidebar.js`: sidebar collapse/resize, preference bindings
 - `temperature_scale.js`: colour-scale definitions
 - `tourbook/`: the TourBook PDF generator (see *TourBook PDF* below)
+- `viewer/`: the integrated document viewer (see *TourBook viewer* below); PDF.js in `vendor/pdfjs/`
 
 Core frontend responsibilities:
 - render base maps (Leaflet; switches to Carto Light in Climatic Map mode)
@@ -124,6 +125,32 @@ The export dialog lets the user pick sections (stored in `localStorage`). Texts 
 i18n keys `pdf.*`; a Chinese UI exports in English because the embedded font has no CJK
 glyphs. If the generator fails, the previous single-table PDF is used as a fallback.
 
+### TourBook viewer
+"Read TourBook" (TourBook panel header, Tour menu) shows the PDF inside Touracle.
+`frontend/viewer/doc_viewer.js` (+ `doc_viewer.css`) is a generic PDF viewer: it takes a
+Blob, a title and optional toolbar actions and knows nothing about the TourBook. It uses
+PDF.js 4.10.38 (Apache-2.0, `frontend/vendor/pdfjs/`, unmodified npm build; loaded on
+first use with a dynamic `import()`, one shared worker; no CDN at runtime).
+
+- Flow (`map.js`, `_tourBookOpen`): the generator's jsPDF document becomes one Blob
+  (`doc.output('blob')`, no base64) held as `TOURBOOK_CURRENT` together with a signature of
+  the tour state it was built from (rows, stages, weather icons, wind, overnight stops,
+  language). Reading again with an unchanged signature reopens that Blob without
+  regenerating; a changed tour, or "New version", goes through the options dialog.
+  Export → TourBook as PDF still downloads directly and also becomes the current TourBook.
+- Rendering: pages are laid out at their PDF size, rendered lazily (IntersectionObserver)
+  nearest to the current page first, at most two at a time; zooming keeps the old canvas
+  scaled until the sharper one replaces it; canvases more than three pages from the view
+  are released; thumbnails render one at a time when the main view is idle. PDF links
+  (e.g. the photo credit) are clickable.
+- Memory: one object URL while open, revoked on close / replace; the PDF.js document is
+  destroyed on close / replace; nothing is stored persistently. `stats()` exposes the live
+  resources (used by the tests).
+- Print: where the browser shows PDFs itself (`navigator.pdfViewerEnabled`, not Safari) the
+  generated PDF is printed from a hidden iframe; otherwise the pages are rendered at
+  200 dpi and printed alone (`@page` = the PDF page size, the app is hidden in print media).
+- Texts: i18n keys `viewer.*` (en, de, fr, es, zh-CN).
+
 ## Caching and persistence
 - Uploaded GPX files: `project/data/uploaded_*.gpx`
 - Session state: `project/data/session_state.json`
@@ -140,7 +167,7 @@ glyphs. If the generator fails, the previous single-table PDF is used as a fallb
 |---|---|
 | Backend | Python 3.11+, Flask, pandas, gpxpy, numpy, sqlite3 |
 | Frontend | Vanilla JS + Leaflet 1.9.4, Canvas 2D (profile / glyphs) |
-| Export | xlsx-js-style 1.2.0 (Excel), jsPDF 2.5.1 (TourBook PDF; autoTable for the fallback table PDF) |
+| Export | xlsx-js-style 1.2.0 (Excel), jsPDF 2.5.1 (TourBook PDF; autoTable for the fallback table PDF), PDF.js 4.10.38 (viewer, bundled) |
 | Testing | pytest; 40+ snapshot + SSE + integration tests |
 | Packaging | PyInstaller Windows EXE via GitHub Actions |
 
