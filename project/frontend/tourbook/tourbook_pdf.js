@@ -96,8 +96,12 @@
       const x = th.margin.left, w = th.page.w - th.margin.left - th.margin.right;
       C.drawC(ctx, 'rule', 0.25);
       doc.line(x, th.footerY - 3.2, x + w, th.footerY - 3.2);
-      L.text(ctx, ctx.t('pdf.footer', { title: ctx.model.titleShort }), x, th.footerY - 1.6, 'micro', { maxWidth: w * 0.5 });
-      if (ctx.exportedLabel) L.text(ctx, ctx.exportedLabel, x + w / 2 + 12, th.footerY - 1.6, 'micro', { align: 'center' });
+      const mid = x + w / 2 + 12;
+      L.setType(ctx, 'micro');
+      const expW = ctx.exportedLabel ? L.measure(ctx, ctx.exportedLabel) : 0;
+      // The title gives way (ellipsis) before it reaches the centred date.
+      L.text(ctx, ctx.t('pdf.footer', { title: ctx.model.titleShort }), x, th.footerY - 1.6, 'micro', { maxWidth: Math.max(20, mid - expW / 2 - 4 - x) });
+      if (ctx.exportedLabel) L.text(ctx, ctx.exportedLabel, mid, th.footerY - 1.6, 'micro', { align: 'center' });
       L.text(ctx, ctx.t('export.page', { n: i, total }), x + w, th.footerY - 1.6, 'micro', { align: 'right', type: { weight: 'semibold', color: 'muted' } });
     }
   }
@@ -108,8 +112,8 @@
     const tRaw = typeof options.t === 'function' ? options.t : (k) => k;
     const locale = options.locale || 'en';
     const model = NS.model.buildModel(input, options.modelEnv || {});
-    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
-    const theme = JSON.parse(JSON.stringify(L.THEME));
+    const theme = L.makeTheme(options.format);
+    const doc = new jsPDF({ orientation: theme.orientation, unit: 'mm', format: 'a4', compress: true });
     let weights = { normal: 'normal', semibold: 'semibold', bold: 'bold' };
     let symbols = true;
     if (options.fonts && options.fonts.normal) {
@@ -140,7 +144,7 @@
       // license, license_url, source, page_url }.
       cover: options.cover && options.cover.data ? options.cover : null,
       newPage(meta = {}) {
-        if (fresh) fresh = false; else doc.addPage('a4', 'portrait');
+        if (fresh) fresh = false; else doc.addPage('a4', theme.orientation);
         pages.push({ ...meta });
         return pages.length;
       },
@@ -154,6 +158,24 @@
     ctx.exportedLabel = t('pdf.exportedOn', { date: fmt.dateLong(exported.toISOString().slice(0, 10)) });
 
     const modules = selectModules(model, options.sections);
+    // Topographic map images are fetched before layout (modules draw synchronously).
+    ctx.maps = {};
+    // Portrait: the notes on the route sit under the map's stage index (no near-empty page).
+    ctx.mapExtraH = theme.orientation === 'portrait' && modules.some((m) => m.id === 'map') ? NS.pages.routeNotesHeight(ctx) : 0;
+    const plan = NS.maps ? NS.maps.plan(model, theme, { modules: modules.map((m) => m.id), coverPhoto: !!ctx.cover, mapExtraH: ctx.mapExtraH }) : [];
+    if (plan.length && typeof options.mapImage === 'function') {
+      let next = 0;
+      const worker = async () => {
+        while (next < plan.length) {
+          const req = plan[next++];
+          try {
+            const data = await options.mapImage(req);
+            if (data) ctx.maps[req.key] = { ...req, data };
+          } catch (_) {}
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+    }
     for (const mod of modules) mod.render(ctx);
     if (!pages.length) ctx.newPage({});
     footers(ctx);
@@ -168,7 +190,8 @@
       try { doc.setCreationDate(exported); } catch (_) {}
       try { doc.setFileId('0123456789abcdef0123456789abcdef'); } catch (_) {}
     }
-    return { doc, model, pages, modules: modules.map((m) => m.id), placements: ctx.placements,
+    return { doc, model, pages, format: theme.format, maps: Object.keys(ctx.maps).sort(), mapPlan: plan.map((r) => ({ key: r.key, z: r.z, w: r.w, h: r.h })),
+      modules: modules.map((m) => m.id), placements: ctx.placements,
       cover: ctx.cover && modules.some((m) => m.id === 'overview') ? { id: ctx.cover.id || null, source: ctx.cover.source || '' } : null };
   }
 

@@ -60,7 +60,7 @@ def test_dialog_lists_sections_remembers_choice_and_downloads_pdf(loaded):
     page.evaluate("document.getElementById('tourPlanExportPdfBtn').click()")
     page.wait_for_selector('.wm-tourbook-pdf-dialog:not([hidden])')
     ids = page.evaluate("[...document.querySelectorAll('.wm-tourbook-pdf-section input')].map(b => [b.value, b.checked])")
-    assert ids == [[s, True] for s in ('overview', 'roadbook', 'map', 'climate', 'terrain', 'journal')]
+    assert ids == [[s, True] for s in ('overview', 'map', 'roadbook', 'climate', 'terrain', 'journal')]
     # Untick the journal; the choice is stored for the next export.
     page.click(".wm-tourbook-pdf-section input[value='journal']")
     with page.expect_download(timeout=30000) as dl:
@@ -71,13 +71,13 @@ def test_dialog_lists_sections_remembers_choice_and_downloads_pdf(loaded):
     assert data[:5] == b'%PDF-' and len(data) > 20000
     assert dl.value.suggested_filename.endswith('.pdf')
     stored = page.evaluate("JSON.parse(localStorage.getItem('wm_tourbook_pdf_sections_v1'))")
-    assert stored == ['overview', 'roadbook', 'map', 'climate', 'terrain']
+    assert stored == ['overview', 'map', 'roadbook', 'climate', 'terrain']
     assert loaded.errors == []
 
 
 def test_pdf_is_built_from_the_tourbook_and_checks_pass(loaded):
     r = _render(loaded)
-    assert r['modules'] == ['overview', 'roadbook', 'map', 'climate', 'terrain', 'journal']
+    assert r['modules'] == ['overview', 'map', 'roadbook', 'climate', 'terrain', 'journal']
     sections = [p.get('section') for p in r['pages']]
     assert sections[0] == 'Overview' and sections[-1] == 'Travel journal' and 'Daily stages' in sections
     assert {c['key']: c['ok'] for c in r['checks']} == {

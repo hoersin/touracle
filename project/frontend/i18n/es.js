@@ -1011,5 +1011,22 @@ window.WM_I18N_RESOURCES["es"] = {
   "tbw.empty.noTourText": "Importa primero una ruta GPX o abre una ruta en la planificación.",
   "tbw.empty.back": "Ir a la planificación",
   "tbw.notice": "Este TourBook se creó antes de tus últimos cambios en la ruta.",
-  "tbw.noticeAction": "Actualizar…"
+  "tbw.noticeAction": "Actualizar…",
+  "tbw.format": "Formato",
+  "tbw.format.portrait": "Vertical",
+  "tbw.format.landscape": "Horizontal",
+  "tbw.format.ridebook": "Ride Book",
+  "tbw.formatNote.portrait": "A4 vertical: el TourBook editorial para imprimir y tableta.",
+  "tbw.formatNote.landscape": "A4 horizontal: mapas, perfiles, gráficos y tablas más anchos.",
+  "tbw.formatNote.ridebook": "A4 horizontal, una página por día de ruta: mapa de etapa, perfil, tiempo y notas para el camino.",
+  "tbw.noticeFormat": "Este TourBook se creó en formato {format}. Actualízalo para el formato elegido.",
+  "pdf.mapSourceTopo": "Mapa: OpenTopoMap (CC-BY-SA) · datos © colaboradores de OpenStreetMap, SRTM",
+  "pdf.kpi.maxElev": "Punto más alto",
+  "pdf.noWeather": "Sin datos meteorológicos para este día.",
+  "pdf.climbFact": "Subida tras {km} km: {len} km, {gain} m al {pct} %",
+  "pdf.stageFacts": "En esta etapa",
+  "pdf.windTitle": "Viento a lo largo de la ruta",
+  "pdf.windNote": "Viento efectivo por día, m/s en la dirección de marcha",
+  "pdf.windTail": "Viento de cola",
+  "pdf.windHead": "Viento en contra"
 };

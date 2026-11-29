@@ -440,6 +440,7 @@
   }
 
   NS.model = {
+    pointAtKm: interpolateRoute,
     buildModel, parsePlace, detectWaterCrossings, detectClimbs, resample, smooth,
     gradientDistribution, altitudeDistribution, GRADIENT_BINS,
   };

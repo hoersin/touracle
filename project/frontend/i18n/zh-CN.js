@@ -1011,5 +1011,22 @@ window.WM_I18N_RESOURCES["zh-CN"] = {
   "tbw.empty.noTourText": "请先在行程规划中导入 GPX 路线或打开行程。",
   "tbw.empty.back": "前往行程规划",
   "tbw.notice": "此行程手册生成于您最近修改行程之前。",
-  "tbw.noticeAction": "更新…"
+  "tbw.noticeAction": "更新…",
+  "tbw.format": "格式",
+  "tbw.format.portrait": "纵向",
+  "tbw.format.landscape": "横向",
+  "tbw.format.ridebook": "骑行手册",
+  "tbw.formatNote.portrait": "A4 纵向：适合打印和平板阅读的编辑版行程手册。",
+  "tbw.formatNote.landscape": "A4 横向：更宽的地图、剖面、图表和表格。",
+  "tbw.formatNote.ridebook": "A4 横向，每个骑行日一页：日程地图、剖面、天气和路上笔记。",
+  "tbw.noticeFormat": "此行程手册以{format}生成。请更新以生成所选格式。",
+  "pdf.mapSourceTopo": "Map: OpenTopoMap (CC-BY-SA) · data © OpenStreetMap contributors, SRTM",
+  "pdf.kpi.maxElev": "Highest point",
+  "pdf.noWeather": "No weather values for this day.",
+  "pdf.climbFact": "Climb after {km} km: {len} km, {gain} hm at {pct} %",
+  "pdf.stageFacts": "On this stage",
+  "pdf.windTitle": "Wind along the route",
+  "pdf.windNote": "Effective wind per riding day, m/s in the direction of travel",
+  "pdf.windTail": "Tailwind",
+  "pdf.windHead": "Headwind"
 };

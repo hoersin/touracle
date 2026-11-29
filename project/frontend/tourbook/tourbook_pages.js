@@ -1,24 +1,39 @@
 /* Touracle TourBook PDF — 4. page modules.
  *
  * Each module renders one section of the TourBook through the shared layout and
- * components. Modules are registered in order; the renderer runs the ones selected
- * in the export options. New sections are added by registering another module
- * ({ id, labelKey, available(model), render(ctx) }) — nothing else changes.
+ * components. Modules are registered in document order; the renderer runs the ones
+ * selected in the export options. New sections are added by registering another
+ * module ({ id, labelKey, available(model), render(ctx) }) — nothing else changes.
+ *
+ * Formats (ctx.theme.format): every module takes its frame from the theme and composes
+ * its page for the orientation — portrait (editorial A4), landscape (A4 landscape:
+ * side-by-side compositions, wider tables) and ridebook (the landscape system with one
+ * page per riding stage instead of the stage table).
  */
 (function (root) {
   'use strict';
   const NS = (root.TouracleTourBook = root.TouracleTourBook || {});
   const L = NS.layout;
   const C = NS.components;
+  const M = () => NS.maps;
   const isNum = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
   const MODULES = [];
+  const ORDER = ['overview', 'map', 'roadbook', 'climate', 'terrain', 'journal'];
 
   function register(mod) {
     const i = MODULES.findIndex((m) => m.id === mod.id);
     if (i >= 0) MODULES.splice(i, 1, mod); else MODULES.push(mod);
+    MODULES.sort((a, b) => (ORDER.indexOf(a.id) + 1 || 99) - (ORDER.indexOf(b.id) + 1 || 99));
   }
 
   // ------------------------------------------------------------- shared bits ---
+  /** Content frame of the page: x, w, right edge, orientation flags. */
+  function frameOf(ctx) {
+    const th = ctx.theme;
+    const x = th.margin.left, w = th.page.w - th.margin.left - th.margin.right;
+    return { x, w, r: x + w, land: th.orientation === 'landscape', ride: th.format === 'ridebook', bottom: th.footerY - 7 };
+  }
+
   function placeName(ctx, p, opts = {}) {
     if (!p) return '';
     if (p.isCoordinate) return ctx.fmt.coord(p.lat, p.lon);
@@ -43,8 +58,15 @@
   }
 
   function weatherNote(ctx) {
-    const cl = ctx.model.climate;
-    return ctx.fmt.weatherBasis(cl);
+    return ctx.fmt.weatherBasis(ctx.model.climate);
+  }
+
+  function climateLegend(ctx, x, y) {
+    C.legend(ctx, x, y, [
+      { kind: 'line', color: 'temp', label: ctx.t('pdf.legend.temp') },
+      ...(ctx.model.climate.hasRange ? [{ kind: 'band', color: 'tempWash', label: ctx.t('pdf.legend.range') }] : []),
+      { kind: 'bar', color: 'rain', label: ctx.t('pdf.legend.rain') },
+    ]);
   }
 
   // ======================================================== 1. overview / cover ===
@@ -54,29 +76,29 @@
     available: () => true,
     render(ctx) {
       const { doc, theme: th, model: m } = ctx;
+      const F = frameOf(ctx);
       ctx.newPage({ section: ctx.t('pdf.section.overview'), cover: true });
       const W = th.page.w;
-      const heroH = 92;
+      const heroH = M().boxes.heroH(th);
       const hero = { x: 0, y: 0, w: W, h: heroH };
       // Hero: a cover photo when one was chosen, else the real route on a dark map,
       // else a plain panel.
       const photo = ctx.cover && ctx.cover.data ? ctx.cover : null;
+      const titleW = F.land ? 130 : 92;
       if (photo) {
         coverPhoto(ctx, hero, photo);
       } else if (m.route) {
         C.mapView(ctx, hero, m, {
-          style: 'hero', focus: { x: 96, y: 9, w: W - 96 - 9, h: heroH - 18 },
+          style: 'hero', focus: { x: titleW + 4, y: 9, w: W - titleW - 4 - 9, h: heroH - 18 },
           stageMarkers: 'dots', labels: 'ends', countries: true,
-          reserve: [{ x: 0, y: heroH - 52, w: 100, h: 52 }, { x: 0, y: 0, w: 70, h: 16 }],
+          reserve: [{ x: 0, y: heroH - 52, w: titleW + 8, h: 52 }, { x: 0, y: 0, w: 70, h: 16 }],
         });
       } else {
         C.fillC(ctx, 'heroSea');
         doc.rect(hero.x, hero.y, hero.w, hero.h, 'F');
       }
       // Legibility scrim behind the title block (left edge, fading out).
-      // Fade from the left edge behind the title: a gradient image, or nested
-      // translucent panels (no seams) when no canvas is available.
-      const span = photo ? 135 : 112;
+      const span = photo ? titleW + 43 : titleW + 20;
       if (!C.fade(ctx, { x: 0, y: 0, w: span, h: heroH }, 'heroSea', photo ? 0.9 : 0.82, 'right', photo ? 1.05 : 1)) {
         const steps = 40;
         C.fillC(ctx, 'heroSea');
@@ -84,8 +106,11 @@
         for (let i = 0; i < steps; i++) doc.rect(0, 0, span * (1 - i / steps), heroH, 'F');
       }
       C.alpha(ctx, 1);
-      if (photo) photoCredit(ctx, hero, photo);
-      const x = th.margin.left;
+      if (photo) {
+        photoCredit(ctx, hero, photo);
+        coverInset(ctx);
+      }
+      const x = F.x;
       L.text(ctx, 'Touracle', x, 9, 'h3', { type: { color: 'paper', size: 10 } });
       L.text(ctx, ctx.t('pdf.coverKicker'), x, 14.2, 'kicker', { type: { color: 'tealLight' } });
       // Title (shrinks to fit two lines).
@@ -94,7 +119,7 @@
       let lines;
       for (; size >= 18; size -= 1) {
         L.setType(ctx, 'display', { size });
-        lines = L.wrap(ctx, title, 92, 3);
+        lines = L.wrap(ctx, title, titleW, 3);
         if (lines.length <= 2) break;
       }
       const tH = L.textHeight(ctx, lines.length, 'display') * (size / th.type.display.size);
@@ -103,75 +128,67 @@
       y += tH + 3.2;
       const countries = m.countries.map((cn) => ctx.fmt.country(cn.code)).filter(Boolean);
       if (countries.length) {
-        L.text(ctx, countries.join('  ·  '), x, y, 'h3', { type: { color: 'tealLight', size: 9.5 }, maxWidth: 100 });
+        L.text(ctx, countries.join('  ·  '), x, y, 'h3', { type: { color: 'tealLight', size: 9.5 }, maxWidth: titleW + 8 });
         y += 5.4;
       }
       C.icon(ctx, 'calendar', x, y - 0.2, 3.2, 'paper');
-      L.text(ctx, ctx.fmt.dateRange(m.dateFrom, m.dateTo), x + 4.6, y, 'small', { type: { color: 'paper', weight: 'semibold' }, maxWidth: 95 });
+      L.text(ctx, ctx.fmt.dateRange(m.dateFrom, m.dateTo), x + 4.6, y, 'small', { type: { color: 'paper', weight: 'semibold' }, maxWidth: titleW + 3 });
       y += 4.4;
       L.text(ctx, `${ctx.plural('pdf.rideDays', m.rideDays)} · ${ctx.plural('pdf.restDays', m.restDays)}`, x + 4.6, y, 'small', { type: { color: 'tealLight' } });
 
       // Tour at a glance.
-      let top = heroH + 7;
-      top += C.sectionTitle(ctx, x, top, 180, ctx.t('pdf.atAGlance'), { rule: false });
-      const T = m.totals;
-      const kpis = [
-        { icon: 'route', v: ctx.fmt.int(T.distanceKm), u: ctx.t('pdf.unit.km'), l: T.waterKm >= 2 ? ctx.t('pdf.kpi.distanceWater', { km: ctx.fmt.int(T.waterKm) }) : ctx.t('pdf.kpi.distance') },
-        { icon: 'mountain', v: ctx.fmt.int(T.gainM), u: ctx.t('unit.ascent'), l: ctx.t('pdf.kpi.gain') },
-        { icon: 'calendar', v: String(m.rideDays), u: '', l: `${ctx.t('pdf.kpi.ridingDays')} · ${ctx.plural('pdf.restDays', m.restDays)}` },
-        { icon: 'stage', v: ctx.fmt.km(T.avgStageKm), u: ctx.t('pdf.unit.km'), l: ctx.t('pdf.kpi.avgStage') },
-        { icon: 'mountain', v: ctx.fmt.int(T.avgGainM), u: ctx.t('unit.ascent'), l: ctx.t('pdf.kpi.avgGain') },
-        { icon: 'gauge', v: ctx.fmt.dec(T.climbDensity, 1), u: ctx.t('pdf.unit.mPerKm'), l: T.waterKm >= 2 ? ctx.t('pdf.kpi.densityRiding') : ctx.t('pdf.kpi.density') },
-      ];
-      if (m.highest) kpis.push({ icon: 'peak', v: ctx.fmt.int(m.highest.elevM), u: ctx.t('pdf.unit.m'), l: ctx.t('pdf.kpi.highest', { n: m.highest.stage || '–' }) });
-      if (T.waterKm >= 2) kpis.push({ icon: 'water', v: ctx.fmt.int(T.waterKm), u: ctx.t('pdf.unit.km'), l: ctx.t('pdf.kpi.water', { n: m.water.length }) });
-      else if (isNum(T.descentM)) kpis.push({ icon: 'mountain', v: ctx.fmt.int(T.descentM), u: ctx.t('unit.ascent'), l: ctx.t('pdf.kpi.descent') });
-      const colW = (180 - 3 * 6) / 4;
+      let top = heroH + (F.land ? 5.5 : 7);
+      top += C.sectionTitle(ctx, x, top, F.w, ctx.t('pdf.atAGlance'), { rule: false });
+      const kpis = keyFigures(ctx);
+      const perRow = F.land ? 8 : 4;
+      const gap = F.land ? 4 : 6;
+      const colW = (F.w - (perRow - 1) * gap) / perRow;
       kpis.slice(0, 8).forEach((k, i) => {
-        const cx = x + (i % 4) * (colW + 6);
-        const cy = top + Math.floor(i / 4) * 14;
-        C.kpi(ctx, cx, cy, colW, k.v, k.u, k.l, { icon: k.icon });
+        C.kpi(ctx, x + (i % perRow) * (colW + gap), top + Math.floor(i / perRow) * 14, colW, k.v, k.u, k.l, { icon: k.icon });
       });
-      top += Math.ceil(Math.min(8, kpis.length) / 4) * 14 + 2;
-      const missing = [];
-      if (!m.route) missing.push(ctx.t('pdf.missing.route'));
-      if (!m.elevation) missing.push(ctx.t('pdf.missing.elevation'));
-      if (!m.climate.available) missing.push(ctx.t('pdf.missing.weather'));
-      if (missing.length) {
-        const h = 8 + missing.length * 4;
-        C.fillC(ctx, 'panel');
-        doc.roundedRect(x, top, 180, h, 1.6, 1.6, 'F');
-        L.text(ctx, ctx.t('pdf.missing.title'), x + 4, top + 2.6, 'kicker', { type: { color: 'muted' } });
-        missing.forEach((line, i) => L.text(ctx, line, x + 4, top + 6.6 + i * 4, 'small', { maxWidth: 172 }));
-        top += h + 5;
-      }
+      top += Math.ceil(Math.min(8, kpis.length) / perRow) * 14 + 2;
+      top = missingPanel(ctx, top);
 
-      // Elevation profile.
-      if (m.elevation) {
-        top += C.sectionTitle(ctx, x, top, 180, ctx.t('pdf.elevationProfile'), { note: m.water.length ? ctx.t('pdf.waterLegend') : '' });
-        C.elevationChart(ctx, { x, y: top, w: 180, h: 42 }, m, { stages: true, maxMarker: true, compact: true });
-        top += 42 + 4;
+      if (F.land) {
+        // Elevation and climate side by side.
+        const half = (F.w - 8) / 2;
+        const chartH = 38;
+        let used = 0;
+        if (m.elevation) {
+          const ew = m.climate.available ? half : F.w;
+          C.sectionTitle(ctx, x, top, ew, ctx.t('pdf.elevationProfile'), { note: m.water.length ? ctx.t('pdf.waterLegend') : '' });
+          C.elevationChart(ctx, { x, y: top + 7, w: ew, h: chartH }, m, { stages: true, maxMarker: true, compact: !m.climate.available ? false : true });
+          used = 7 + chartH;
+        }
+        if (m.climate.available) {
+          const cx = m.elevation ? x + half + 8 : x;
+          const cw = m.elevation ? half : F.w;
+          C.sectionTitle(ctx, cx, top, cw, ctx.t('pdf.climateOverview'), { note: weatherNote(ctx) });
+          C.climateChart(ctx, { x: cx, y: top + 7, w: cw, h: chartH }, m);
+          climateLegend(ctx, cx + 8, top + 7 + chartH + 0.8);
+          used = 7 + chartH + 5;
+        }
+        top += used + (used ? 3 : 0);
+      } else {
+        if (m.elevation) {
+          top += C.sectionTitle(ctx, x, top, F.w, ctx.t('pdf.elevationProfile'), { note: m.water.length ? ctx.t('pdf.waterLegend') : '' });
+          C.elevationChart(ctx, { x, y: top, w: F.w, h: 42 }, m, { stages: true, maxMarker: true, compact: true });
+          top += 42 + 4;
+        }
+        if (m.climate.available) {
+          top += C.sectionTitle(ctx, x, top, F.w, ctx.t('pdf.climateOverview'), { note: weatherNote(ctx) });
+          C.climateChart(ctx, { x, y: top, w: F.w, h: 41 }, m);
+          top += 41 + 0.8;
+          climateLegend(ctx, x + 8, top);
+          top += 6;
+        }
       }
-      // Climate overview.
-      if (m.climate.available) {
-        top += C.sectionTitle(ctx, x, top, 180, ctx.t('pdf.climateOverview'), { note: weatherNote(ctx) });
-        C.climateChart(ctx, { x, y: top, w: 180, h: 41 }, m);
-        top += 41 + 0.8;
-        C.legend(ctx, x + 8, top, [
-          { kind: 'line', color: 'temp', label: ctx.t('pdf.legend.temp') },
-          ...(m.climate.hasRange ? [{ kind: 'band', color: 'tempWash', label: ctx.t('pdf.legend.range') }] : []),
-          { kind: 'bar', color: 'rain', label: ctx.t('pdf.legend.rain') },
-        ]);
-        top += 6;
-      }
-      // Highlights.
-      // The highest point is already a key figure above.
+      // Highlights (the highest point is already a key figure above).
       const cards = highlightCards(ctx).filter((c) => !(m.highest && c.kind === 'highest')).slice(0, 4);
       const room = th.footerY - 7 - top;
       if (cards.length && room >= 24) {
-        top += C.sectionTitle(ctx, x, top, 180, ctx.t('pdf.highlights'), { rule: false });
-        const n = cards.length;
-        const cw = (180 - 3 * 4) / 4;
+        top += C.sectionTitle(ctx, x, top, F.w, ctx.t('pdf.highlights'), { rule: false });
+        const cw = (F.w - 3 * 4) / 4;
         // One label style for the whole row: capitals only when every label fits.
         L.setType(ctx, 'kicker');
         const caps = cards.every((card) => L.spacedWidth(ctx, String(card.kicker).toUpperCase(), 0.3) <= cw - 12);
@@ -179,6 +196,39 @@
       }
     },
   });
+
+  function keyFigures(ctx) {
+    const m = ctx.model;
+    const T = m.totals;
+    const kpis = [
+      { icon: 'route', v: ctx.fmt.int(T.distanceKm), u: ctx.t('pdf.unit.km'), l: T.waterKm >= 2 ? ctx.t('pdf.kpi.distanceWater', { km: ctx.fmt.int(T.waterKm) }) : ctx.t('pdf.kpi.distance') },
+      { icon: 'mountain', v: ctx.fmt.int(T.gainM), u: ctx.t('unit.ascent'), l: ctx.t('pdf.kpi.gain') },
+      { icon: 'calendar', v: String(m.rideDays), u: '', l: `${ctx.t('pdf.kpi.ridingDays')} · ${ctx.plural('pdf.restDays', m.restDays)}` },
+      { icon: 'stage', v: ctx.fmt.km(T.avgStageKm), u: ctx.t('pdf.unit.km'), l: ctx.t('pdf.kpi.avgStage') },
+      { icon: 'mountain', v: ctx.fmt.int(T.avgGainM), u: ctx.t('unit.ascent'), l: ctx.t('pdf.kpi.avgGain') },
+      { icon: 'gauge', v: ctx.fmt.dec(T.climbDensity, 1), u: ctx.t('pdf.unit.mPerKm'), l: T.waterKm >= 2 ? ctx.t('pdf.kpi.densityRiding') : ctx.t('pdf.kpi.density') },
+    ];
+    if (m.highest) kpis.push({ icon: 'peak', v: ctx.fmt.int(m.highest.elevM), u: ctx.t('pdf.unit.m'), l: ctx.t('pdf.kpi.highest', { n: m.highest.stage || '–' }) });
+    if (T.waterKm >= 2) kpis.push({ icon: 'water', v: ctx.fmt.int(T.waterKm), u: ctx.t('pdf.unit.km'), l: ctx.t('pdf.kpi.water', { n: m.water.length }) });
+    else if (isNum(T.descentM)) kpis.push({ icon: 'mountain', v: ctx.fmt.int(T.descentM), u: ctx.t('unit.ascent'), l: ctx.t('pdf.kpi.descent') });
+    return kpis;
+  }
+
+  function missingPanel(ctx, top) {
+    const m = ctx.model;
+    const F = frameOf(ctx);
+    const missing = [];
+    if (!m.route) missing.push(ctx.t('pdf.missing.route'));
+    if (!m.elevation) missing.push(ctx.t('pdf.missing.elevation'));
+    if (!m.climate.available) missing.push(ctx.t('pdf.missing.weather'));
+    if (!missing.length) return top;
+    const h = 8 + missing.length * 4;
+    C.fillC(ctx, 'panel');
+    ctx.doc.roundedRect(F.x, top, F.w, h, 1.6, 1.6, 'F');
+    L.text(ctx, ctx.t('pdf.missing.title'), F.x + 4, top + 2.6, 'kicker', { type: { color: 'muted' } });
+    missing.forEach((line, i) => L.text(ctx, line, F.x + 4, top + 6.6 + i * 4, 'small', { maxWidth: F.w - 8 }));
+    return top + h + 5;
+  }
 
   /** Cover photo, scaled to fill the hero without distortion (centre crop). */
   function coverPhoto(ctx, box, photo) {
@@ -197,6 +247,21 @@
         C.alpha(ctx, 1);
       }
     });
+  }
+
+  /** Small route map in the lower right of the photo: where the tour goes. */
+  function coverInset(ctx) {
+    const box = M().boxes.coverInset(ctx.theme);
+    if (!ctx.maps || !ctx.maps.cover) return;
+    const doc = ctx.doc;
+    // Soft shadow, then the map in a white frame.
+    C.fillC(ctx, 'heroSea');
+    C.alpha(ctx, 0.35);
+    doc.roundedRect(box.x - 0.2, box.y + 0.9, box.w + 0.4, box.h + 0.4, 1.4, 1.4, 'F');
+    C.alpha(ctx, 1);
+    C.fillC(ctx, 'paper');
+    doc.roundedRect(box.x - 1.1, box.y - 1.1, box.w + 2.2, box.h + 2.2, 1.4, 1.4, 'F');
+    M().topoMap(ctx, box, ctx.model, 'cover', { kind: 'inset' });
   }
 
   /** Photo credit (author, licence, source) at the hero's lower right, linked to the
@@ -257,55 +322,146 @@
     L.textBlock(ctx, lines, x, box.y + 14, 'small');
   }
 
-  // ========================================================= 2. daily roadbook ===
-  const RB = {
-    no: { x: 15, w: 15 },
-    route: { x: 32, w: 64 },
-    profile: { x: 99, w: 36 },
-    dist: { x: 138, w: 24 },
-    wx: { x: 165, w: 30 },
-  };
+  // =============================================================== 2. route map ===
+  register({
+    id: 'map',
+    labelKey: 'pdf.section.map',
+    available: (m) => !!m.route,
+    render(ctx) {
+      const m = ctx.model;
+      const F = frameOf(ctx);
+      const label = ctx.t('pdf.section.map');
+      ctx.newPage({ section: label });
+      const y = runningHeader(ctx, label);
+      const box = M().boxes.mainMap(ctx.theme, m, ctx.mapExtraH || 0);
+      const topo = !!(ctx.maps && ctx.maps.main);
+      C.sectionTitle(ctx, F.x, y, F.w, ctx.t('pdf.routeMap'), { style: 'h1', rule: false, note: topo ? ctx.t('pdf.mapSourceTopo') : ctx.t('pdf.mapSource') });
+      if (!(topo && M().topoMap(ctx, box, m, 'main', { kind: 'main' }))) {
+        const proj = C.mapView(ctx, box, m, { style: 'light', stageMarkers: 'numbered', labels: 'all', countries: true });
+        C.drawC(ctx, 'ruleStrong', 0.25);
+        ctx.doc.rect(box.x, box.y, box.w, box.h, 'S');
+        if (proj) vectorScaleBar(ctx, box, proj);
+      }
+      // Stage index: under the map (portrait, two columns) or beside it (landscape).
+      if (F.land) {
+        const lx = box.x + box.w + 6, lw = F.r - lx;
+        let ly = box.y;
+        L.text(ctx, ctx.t('pdf.dailyStages'), lx, ly, 'kicker', { type: { color: 'muted' } });
+        ly += 5.5;
+        const rowH = Math.min(4.6, (box.y + box.h - ly) / Math.max(1, m.rides.length));
+        m.rides.forEach((d, i) => stageIndexRow(ctx, lx, ly + i * rowH, lw, d, i, rowH));
+      } else {
+        const top = box.y + box.h + 6;
+        const half = Math.ceil(m.rides.length / 2);
+        const colW = (F.w - 6) / 2;
+        m.rides.forEach((d, i) => {
+          const colX = i < half ? F.x : F.x + colW + 6;
+          const ry = top + (i < half ? i : i - half) * 4.6;
+          if (ry > ctx.theme.footerY - 9) return;
+          stageIndexRow(ctx, colX, ry, colW, d, i, 4.6);
+        });
+        if (ctx.mapExtraH) {
+          const ny = top + Math.min(half, 26) * 4.6 + 4;
+          drawRouteNotes(ctx, ny);
+          ctx.routeNotesDone = true;
+        }
+      }
+    },
+  });
 
-  function roadbookColumns(ctx, y) {
+  function stageIndexRow(ctx, x, y, w, d, i, rowH) {
+    const topo = !!(ctx.maps && ctx.maps.main);
+    const col = topo ? M().ROUTE[i % 2] : null;
+    const r = Math.min(1.7, rowH * 0.37);
+    if (col) ctx.doc.setFillColor(col); else C.fillC(ctx, i % 2 ? 'tealMid' : 'teal');
+    ctx.doc.circle(x + 1.8, y + 1.4, r, 'F');
+    L.text(ctx, String(d.number), x + 1.8, y + 1.4 - r * 0.66, 'micro', { align: 'center', type: { color: 'paper', weight: 'bold', size: Math.min(5.4, r * 3.2) } });
+    L.setType(ctx, 'small', { weight: 'semibold' });
+    const kmW = L.measure(ctx, `${ctx.fmt.km(9999.9)} ${ctx.t('pdf.unit.km')}`);
+    L.text(ctx, stageTitle(ctx, d), x + 5, y + 0.1, 'small', { type: { color: 'text', size: rowH < 4 ? 6.4 : 7.2 }, maxWidth: w - 7 - kmW });
+    L.text(ctx, `${ctx.fmt.km(d.distanceKm)} ${ctx.t('pdf.unit.km')}`, x + w, y + 0.1, 'small', { align: 'right', type: { color: 'ink', weight: 'semibold', size: rowH < 4 ? 6.4 : 7.2 } });
+  }
+
+  function vectorScaleBar(ctx, box, proj) {
+    const kmPerMm = 111.32 / proj.scale;
+    const km = C.niceStep(28 * kmPerMm, 1);
+    const w = km / kmPerMm;
+    const x = box.x + 5, y = box.y + box.h - 7;
+    C.fillC(ctx, 'paper');
+    C.alpha(ctx, 0.85);
+    ctx.doc.roundedRect(x - 2, y - 3.6, w + 4 + 16, 7.4, 1, 1, 'F');
+    C.alpha(ctx, 1);
+    C.drawC(ctx, 'ink', 0.35);
+    ctx.doc.line(x, y, x + w, y);
+    ctx.doc.line(x, y - 1, x, y + 1);
+    ctx.doc.line(x + w, y - 1, x + w, y + 1);
+    L.text(ctx, `${ctx.fmt.int(km)} ${ctx.t('pdf.unit.km')}`, x + w + 2, y - 1.2, 'micro', { type: { color: 'ink', weight: 'semibold' } });
+  }
+
+  // ========================================================= 3. daily roadbook ===
+  /** Columns of the stage table, from the content frame. Landscape: notes get their
+   *  own column instead of a line under the row. */
+  function rbColumns(ctx) {
+    const F = frameOf(ctx);
+    if (F.land) {
+      const fixed = { no: 14, route: 74, profile: 56, dist: 27, wx: 34 };
+      const gap = 3;
+      let x = F.x;
+      const out = {};
+      for (const k of ['no', 'route', 'profile', 'dist', 'wx']) { out[k] = { x, w: fixed[k] }; x += fixed[k] + gap; }
+      out.notes = { x: x + 1, w: F.r - x - 1 };
+      return out;
+    }
+    return {
+      no: { x: F.x, w: 15 }, route: { x: F.x + 17, w: 64 }, profile: { x: F.x + 84, w: 36 },
+      dist: { x: F.x + 123, w: 24 }, wx: { x: F.x + 150, w: 30 }, notes: null,
+    };
+  }
+
+  function roadbookColumns(ctx, y, RB) {
+    const F = frameOf(ctx);
     const lab = (k, key, align) => L.text(ctx, ctx.t(key), align === 'right' ? RB[k].x + RB[k].w : RB[k].x, y, 'kicker', { align, type: { color: 'muted' } });
     lab('no', 'pdf.col.stage');
     lab('route', 'pdf.col.route');
     lab('profile', 'pdf.col.profile');
     lab('dist', 'pdf.col.distance', 'right');
     lab('wx', 'pdf.col.weather');
+    if (RB.notes) lab('notes', 'pdf.notes');
     C.drawC(ctx, 'ruleStrong', 0.3);
-    ctx.doc.line(15, y + 4, 195, y + 4);
+    ctx.doc.line(F.x, y + 4, F.r, y + 4);
     return y + 5.5;
   }
 
-  function stageRowLayout(ctx, d) {
+  function stageRowLayout(ctx, d, RB) {
+    const F = frameOf(ctx);
     L.setType(ctx, 'bodyStrong');
     const title = d.ride ? stageTitle(ctx, d) : ctx.t('pdf.restDayAt', { place: placeName(ctx, d.end) });
     const titleLines = L.wrap(ctx, title, RB.route.w, 2);
     L.setType(ctx, 'small');
-    const noteLines = d.notes ? L.wrap(ctx, d.notes, 195 - RB.route.x - 12, 4) : [];
+    const noteLines = d.notes ? L.wrap(ctx, d.notes, RB.notes ? RB.notes.w : F.r - RB.route.x - 12, RB.notes ? 5 : 4) : [];
     const overnight = d.overnight.map((o) => [o.name, ctx.fmt.overnightStatus(o.status)].filter(Boolean).join(' · ')).join('  |  ');
     const overnightLine = overnight ? L.wrap(ctx, overnight, RB.route.w - 4.5, 1) : [];
     const titleH = L.textHeight(ctx, titleLines.length, 'bodyStrong');
     let left = 3 + titleH + 1.6 + 3.2; // title + km line
     if (d.waterKm >= 2) left += 4.2;
     if (overnightLine.length) left += 3.8;
-    const main = Math.max(d.ride ? 19 : 11, left + 2.4);
-    const notesH = noteLines.length ? L.textHeight(ctx, noteLines.length, 'small') + 2.2 : (d.ride ? 5 : 0);
+    let main = Math.max(d.ride ? 17 : 11, left + 2.4);
+    let notesH = 0;
+    if (RB.notes) main = Math.max(main, 3 + L.textHeight(ctx, noteLines.length, 'small') + 2);
+    else if (noteLines.length) notesH = L.textHeight(ctx, noteLines.length, 'small') + 2.2;
     return { titleLines, noteLines, overnightLine, main, notesH, h: main + notesH + 1.8 };
   }
 
-  function stageRow(ctx, y, d, lay, scale) {
+  function stageRow(ctx, y, d, lay, scale, RB) {
     const doc = ctx.doc;
+    const F = frameOf(ctx);
     if (!d.ride) {
       C.fillC(ctx, 'panelAlt');
-      doc.rect(15, y + 0.6, 180, lay.h - 1.2, 'F');
+      doc.rect(F.x, y + 0.6, F.w, lay.h - 1.2, 'F');
     }
-    // Number and date.
     L.text(ctx, d.ride ? String(d.number).padStart(2, '0') : ctx.t('pdf.restShort'), RB.no.x, y + 3, 'stageNo', { type: d.ride ? {} : { color: 'muted', size: 11 } });
     L.text(ctx, ctx.fmt.weekday(d.dateIso), RB.no.x, y + 10, 'micro', { type: { color: 'muted', weight: 'semibold' } });
     L.text(ctx, ctx.fmt.dayMonth(d.dateIso), RB.no.x, y + 13, 'micro', { type: { color: 'muted' } });
-    // Route column.
     let ty = y + 3;
     L.textBlock(ctx, lay.titleLines, RB.route.x, ty, 'bodyStrong');
     ty += L.textHeight(ctx, lay.titleLines.length, 'bodyStrong') + 1.6;
@@ -323,12 +479,10 @@
       C.icon(ctx, 'bed', RB.route.x, ty + 0.15, 2.9, 'teal');
       L.text(ctx, lay.overnightLine[0], RB.route.x + 4.2, ty + 0.2, 'micro', { type: { color: 'text', weight: 'semibold' } });
     }
-    // Profile.
     if (d.ride && d.profile && d.profile.x.length > 1) {
       C.miniProfile(ctx, { x: RB.profile.x, y: y + 3.2, w: RB.profile.w, h: 10.5 }, ctx.model, d, scale);
       if (isNum(d.maxElevM)) L.text(ctx, ctx.t('pdf.maxElev', { m: ctx.fmt.int(d.maxElevM) }), RB.profile.x, y + 14.6, 'micro');
     }
-    // Distance / ascent.
     if (d.ride) {
       const vx = RB.dist.x + RB.dist.w;
       const w1 = L.text(ctx, ctx.t('pdf.unit.km'), vx, y + 4.3, 'kpiUnit', { align: 'right', type: { size: 7 } });
@@ -336,7 +490,6 @@
       L.text(ctx, `↑ ${ctx.fmt.int(d.gainM)} ${ctx.t('unit.ascent')}`, vx, y + 8.6, 'bodyStrong', { align: 'right' });
       if (isNum(d.descentM)) L.text(ctx, `↓ ${ctx.fmt.int(d.descentM)} ${ctx.t('unit.ascent')}`, vx, y + 12.4, 'micro', { align: 'right' });
     }
-    // Weather.
     const wx = RB.wx.x;
     if (isNum(d.tempC) || isNum(d.rainMm)) {
       if (d.icon) C.weatherIcon(ctx, wx + 3.4, y + 6.2, 6.4, d.icon);
@@ -344,21 +497,20 @@
       if (isNum(d.tempC)) L.text(ctx, ctx.fmt.temp(d.tempC), tx, y + 2.8, 'value');
       if (isNum(d.tempLowC) && isNum(d.tempHighC)) L.text(ctx, ctx.fmt.tempRange(d.tempLowC, d.tempHighC), tx, y + 7.6, 'micro');
       if (isNum(d.rainMm)) L.text(ctx, `${ctx.fmt.dec(d.rainMm, 1)} ${ctx.t('pdf.unit.mm')}`, tx, y + 10.6, 'micro', { type: { color: 'rain', weight: 'semibold' } });
-      if (d.goodWeather === true) C.pill(ctx, tx, y + 14, ctx.t('pdf.goodWeather'));
+      if (d.goodWeather === true) C.pill(ctx, tx, y + 13.4, ctx.t('pdf.goodWeather'));
     } else {
       L.text(ctx, '—', wx + 8.6, y + 3, 'value', { type: { color: 'faint' } });
     }
-    // Notes.
-    const ny = y + lay.main;
-    if (lay.noteLines.length) {
+    if (RB.notes) {
+      if (lay.noteLines.length) L.textBlock(ctx, lay.noteLines, RB.notes.x, y + 3, 'small', { type: { color: 'text' } });
+      else if (d.ride) C.ruledLines(ctx, RB.notes.x, y + 4.5, RB.notes.w, lay.main - 6, 5.6);
+    } else if (lay.noteLines.length) {
+      const ny = y + lay.main;
       L.text(ctx, ctx.t('pdf.notes'), RB.route.x, ny, 'micro', { type: { color: 'teal', weight: 'semibold' } });
       L.textBlock(ctx, lay.noteLines, RB.route.x + 12, ny - 0.4, 'small', { type: { color: 'text' } });
-    } else if (d.ride) {
-      L.text(ctx, ctx.t('pdf.notes'), RB.route.x, ny, 'micro', { type: { color: 'faint' } });
-      C.ruledLines(ctx, RB.route.x + 12, ny - 4.6, 195 - RB.route.x - 12, 6.6, 6.6);
     }
     C.drawC(ctx, 'rule', 0.22);
-    doc.line(15, y + lay.h, 195, y + lay.h);
+    doc.line(F.x, y + lay.h, F.r, y + lay.h);
   }
 
   register({
@@ -366,7 +518,10 @@
     labelKey: 'pdf.section.roadbook',
     available: (m) => m.days.length > 0,
     render(ctx) {
+      if (ctx.theme.format === 'ridebook') { rideBook(ctx); return; }
       const m = ctx.model;
+      const F = frameOf(ctx);
+      const RB = rbColumns(ctx);
       const label = ctx.t('pdf.section.roadbook');
       let first = true;
       const flow = new L.Flow(ctx, {
@@ -374,49 +529,239 @@
         header: (c) => {
           let y = runningHeader(c, label);
           if (first) {
-            y += C.sectionTitle(c, 15, y, 180, ctx.t('pdf.dailyStages'), { style: 'h1', rule: false,
+            y += C.sectionTitle(c, F.x, y, F.w, ctx.t('pdf.dailyStages'), { style: 'h1', rule: false,
               note: m.equalSplit ? ctx.t('pdf.equalSplitNote') : '' }) + 1;
             first = false;
           }
-          return roadbookColumns(c, y);
+          return roadbookColumns(c, y, RB);
         },
       });
       const longest = Math.max(1, ...m.rides.map((d) => d.endKm - d.startKm));
       const scale = { mmPerKm: RB.profile.w / longest, minM: m.elevation ? Math.min(0, m.elevation.min) : 0, maxM: m.elevation ? Math.max(200, m.elevation.max) : 200 };
       for (const d of m.days) {
-        const lay = stageRowLayout(ctx, d);
+        const lay = stageRowLayout(ctx, d, RB);
         const y = flow.place(lay.h);
-        stageRow(ctx, y, d, lay, scale);
+        stageRow(ctx, y, d, lay, scale, RB);
       }
-      // Summary: key numbers and practical notes (kept together).
-      const notes = practicalNotes(ctx);
-      L.setType(ctx, 'small');
-      const noteLines = notes.map((n) => L.wrap(ctx, n, 180 - 4));
-      const notesH = noteLines.reduce((s, ls) => s + L.textHeight(ctx, ls.length, 'small') + 1.8, 0);
-      const h = 8 + 7.5 + 16 + 6 + 7.5 + notesH;
-      flow.gap(6);
-      let y = flow.place(h);
-      y += C.sectionTitle(ctx, 15, y, 180, ctx.t('pdf.keyNumbers'));
-      const cl = m.climate;
-      const key = [
-        [ctx.fmt.km(m.totals.distanceKm), ctx.t('pdf.unit.km'), ctx.t('pdf.kpi.distance')],
-        [ctx.fmt.int(m.totals.gainM), ctx.t('unit.ascent'), ctx.t('pdf.kpi.gain')],
-        [isNum(cl.meanTempC) ? ctx.fmt.dec(cl.meanTempC, 1) : '—', '°C', ctx.t('pdf.kpi.meanTemp')],
-        [isNum(cl.totalRainMm) ? ctx.fmt.dec(cl.totalRainMm, 1) : '—', ctx.t('pdf.unit.mm'), ctx.t('pdf.kpi.totalRain')],
-        [cl.goodKnown ? `${cl.goodDays} / ${cl.goodKnown}` : '—', '', ctx.t('pdf.kpi.goodDays')],
-      ];
-      const kw = (180 - 4 * 5) / 5;
-      key.forEach((k, i) => C.kpi(ctx, 15 + i * (kw + 5), y + 1, kw, k[0], k[1], k[2]));
-      y += 16 + 6;
-      y += C.sectionTitle(ctx, 15, y, 180, ctx.t('pdf.practicalNotes'));
-      noteLines.forEach((ls) => {
-        C.fillC(ctx, 'teal');
-        ctx.doc.circle(16, y + 1.3, 0.55, 'F');
-        L.textBlock(ctx, ls, 19, y, 'small', { type: { color: 'text' } });
-        y += L.textHeight(ctx, ls.length, 'small') + 1.8;
-      });
+      // Practical notes (the key figures are on the cover; not repeated here).
+      practicalNotesBlock(ctx, flow);
     },
   });
+
+  function routeNoteLines(ctx, width) {
+    L.setType(ctx, 'small');
+    return practicalNotes(ctx).map((n) => L.wrap(ctx, n, width));
+  }
+
+  /** Height of the notes block (title + notes) at the full content width. */
+  function routeNotesHeight(ctx) {
+    const lines = routeNoteLines(ctx, frameOf(ctx).w - 4);
+    if (!lines.length) return 0;
+    return 4 + 7.5 + lines.reduce((s, ls) => s + L.textHeight(ctx, ls.length, 'small') + 1.8, 0);
+  }
+
+  function drawRouteNotes(ctx, y) {
+    const F = frameOf(ctx);
+    const lines = routeNoteLines(ctx, F.w - 4);
+    if (!lines.length) return y;
+    y += C.sectionTitle(ctx, F.x, y, F.w, ctx.t('pdf.practicalNotes'));
+    lines.forEach((ls) => {
+      C.fillC(ctx, 'teal');
+      ctx.doc.circle(F.x + 1, y + 1.3, 0.55, 'F');
+      L.textBlock(ctx, ls, F.x + 4, y, 'small', { type: { color: 'text' } });
+      y += L.textHeight(ctx, ls.length, 'small') + 1.8;
+    });
+    return y;
+  }
+
+  function practicalNotesBlock(ctx, flow) {
+    if (ctx.routeNotesDone) return;
+    const F = frameOf(ctx);
+    const notes = practicalNotes(ctx);
+    if (!notes.length) return;
+    L.setType(ctx, 'small');
+    const noteLines = notes.map((n) => L.wrap(ctx, n, F.w - 4));
+    const notesH = noteLines.reduce((s, ls) => s + L.textHeight(ctx, ls.length, 'small') + 1.8, 0);
+    flow.gap(6);
+    let y;
+    if (flow.started && flow.remaining() < 7.5 + notesH) {
+      // A page of their own: the plain running header, not the stage table's columns.
+      ctx.newPage({ section: ctx.t('pdf.section.roadbook') });
+      y = runningHeader(ctx, ctx.t('pdf.section.roadbook'));
+    } else {
+      y = flow.place(7.5 + notesH);
+    }
+    y += C.sectionTitle(ctx, F.x, y, F.w, ctx.t('pdf.practicalNotes'));
+    noteLines.forEach((ls) => {
+      C.fillC(ctx, 'teal');
+      ctx.doc.circle(F.x + 1, y + 1.3, 0.55, 'F');
+      L.textBlock(ctx, ls, F.x + 4, y, 'small', { type: { color: 'text' } });
+      y += L.textHeight(ctx, ls.length, 'small') + 1.8;
+    });
+  }
+
+  // ----------------------------------------------------------------- Ride Book ---
+  /** One landscape page per day: stage map, profile, weather, facts, overnight stay,
+   *  notes — the page to carry on the handlebar bag. */
+  function rideBook(ctx) {
+    const m = ctx.model;
+    const label = ctx.t('pdf.section.roadbook');
+    for (const d of m.days) {
+      ctx.newPage({ section: label, stage: d.ride ? d.number : null });
+      if (d.ride) ridePage(ctx, d, label);
+      else restPage(ctx, d, label);
+    }
+    // Practical notes after the last stage page, if there is room; else on a new page.
+    const flow = new L.Flow(ctx, { meta: { section: label }, header: (c) => runningHeader(c, label) });
+    practicalNotesBlock(ctx, flow);
+  }
+
+  function rideHeader(ctx, d, label, y) {
+    const F = frameOf(ctx);
+    const noW = L.text(ctx, String(d.number).padStart(2, '0'), F.x, y - 0.5, 'stageNo', { type: { size: 30 } });
+    const tx = F.x + noW + 5;
+    L.text(ctx, `${ctx.t('pdf.stageN', { n: d.number })} · ${ctx.fmt.dateLong(d.dateIso)}`, tx, y, 'kicker');
+    L.setType(ctx, 'h1');
+    const titleW = F.w - (tx - F.x) - 118;
+    const lines = L.wrap(ctx, stageTitle(ctx, d), titleW, 1);
+    L.textBlock(ctx, lines, tx, y + 3.6, 'h1');
+    const kmLine = ctx.t('pdf.kmRange', { from: ctx.fmt.int(d.startKm), to: ctx.fmt.int(d.endKm) });
+    const cumLine = ctx.t('pdf.cumulative', { km: ctx.fmt.km(d.cumulativeKm), gain: ctx.fmt.int(d.cumulativeGainM), unit: ctx.t('unit.ascent') });
+    L.text(ctx, `${kmLine}   ·   ${cumLine}`, tx, y + 11.6, 'small', { maxWidth: titleW });
+    // Key figures at the right.
+    const figs = [
+      [ctx.fmt.km(d.distanceKm), ctx.t('pdf.unit.km'), ctx.t('pdf.kpi.distance')],
+      [ctx.fmt.int(d.gainM), ctx.t('unit.ascent'), ctx.t('pdf.kpi.gain')],
+      [isNum(d.descentM) ? ctx.fmt.int(d.descentM) : '—', ctx.t('unit.ascent'), ctx.t('pdf.kpi.descent')],
+      [isNum(d.maxElevM) ? ctx.fmt.int(d.maxElevM) : '—', ctx.t('pdf.unit.m'), ctx.t('pdf.kpi.maxElev')],
+    ];
+    const fw = 27, fx0 = F.r - figs.length * fw - (figs.length - 1) * 3;
+    figs.forEach((f, i) => C.kpi(ctx, fx0 + i * (fw + 3), y + 0.5, fw, f[0], f[1], f[2]));
+  }
+
+  function ridePage(ctx, d, label) {
+    const m = ctx.model;
+    const F = frameOf(ctx);
+    const y = runningHeader(ctx, label);
+    rideHeader(ctx, d, label, y);
+    // Stage map.
+    const box = M().boxes.stageMap(ctx.theme);
+    const key = `stage-${d.number}`;
+    if (!(ctx.maps && ctx.maps[key] && M().topoMap(ctx, box, m, key, { kind: 'stage', stage: d }))) {
+      const coords = M().routeSlice(m.route || { coords: [], km: [] }, d.startKm, d.endKm);
+      if (coords.length > 1) {
+        C.mapView(ctx, box, m, { style: 'light', stageMarkers: 'numbered', labels: 'all', bbox: M().bboxOf(coords) });
+      } else {
+        C.fillC(ctx, 'panel');
+        ctx.doc.rect(box.x, box.y, box.w, box.h, 'F');
+      }
+      C.drawC(ctx, 'ruleStrong', 0.25);
+      ctx.doc.rect(box.x, box.y, box.w, box.h, 'S');
+    }
+    // Right column: weather, facts, overnight, notes.
+    const rx = box.x + box.w + 7, rw = F.r - rx;
+    let ry = box.y;
+    ry = weatherCard(ctx, rx, ry, rw, d) + 4;
+    ry = stageFacts(ctx, rx, ry, rw, d) + 3;
+    ry = overnightBlock(ctx, rx, ry, rw, d) + 3;
+    notesBlock(ctx, rx, ry, rw, box.y + box.h - ry, d);
+    // Stage profile across the page.
+    const py = box.y + box.h + 5;
+    const ph = F.bottom - py;
+    if (m.elevation && ph > 18) {
+      L.text(ctx, ctx.t('pdf.elevationProfile'), F.x, py, 'kicker', { type: { color: 'muted' } });
+      C.elevationChart(ctx, { x: F.x, y: py + 3, w: F.w, h: ph - 3 }, m, { range: { fromKm: d.startKm, toKm: d.endKm }, maxMarker: true });
+    }
+  }
+
+  function restPage(ctx, d, label) {
+    const F = frameOf(ctx);
+    let y = runningHeader(ctx, label);
+    L.text(ctx, ctx.t('pdf.restShort'), F.x, y - 0.5, 'stageNo', { type: { size: 24, color: 'muted' } });
+    L.text(ctx, ctx.fmt.dateLong(d.dateIso), F.x + 30, y, 'kicker');
+    L.text(ctx, ctx.t('pdf.restDayAt', { place: placeName(ctx, d.end) }), F.x + 30, y + 3.6, 'h1', { maxWidth: F.w - 30 });
+    y += 20;
+    const half = (F.w - 10) / 2;
+    let ly = weatherCard(ctx, F.x, y, half, d) + 4;
+    ly = overnightBlock(ctx, F.x, ly, half, d) + 3;
+    notesBlock(ctx, F.x + half + 10, y, half, F.bottom - y, d);
+  }
+
+  function weatherCard(ctx, x, y, w, d) {
+    const doc = ctx.doc;
+    const h = 24;
+    C.fillC(ctx, 'panel');
+    doc.roundedRect(x, y, w, h, 1.6, 1.6, 'F');
+    L.text(ctx, ctx.t('pdf.col.weather'), x + 3.5, y + 2.6, 'kicker', { type: { color: 'muted' } });
+    if (!(isNum(d.tempC) || isNum(d.rainMm))) {
+      L.text(ctx, ctx.t('pdf.noWeather'), x + 3.5, y + 9, 'small', { maxWidth: w - 7 });
+      return y + h;
+    }
+    if (d.icon) C.weatherIcon(ctx, x + 9, y + 14, 11, d.icon);
+    const tx = x + 18;
+    if (isNum(d.tempC)) L.text(ctx, ctx.fmt.temp(d.tempC), tx, y + 7.2, 'value', { type: { size: 15 } });
+    if (isNum(d.tempLowC) && isNum(d.tempHighC)) L.text(ctx, ctx.fmt.tempRange(d.tempLowC, d.tempHighC), tx, y + 13.6, 'small');
+    const parts = [];
+    if (isNum(d.rainMm)) parts.push(`${ctx.fmt.dec(d.rainMm, 1)} ${ctx.t('pdf.unit.mm')}`);
+    if (isNum(d.windMs)) parts.push(`${ctx.fmt.dec(d.windMs, 1)} ${ctx.t('pdf.unit.ms')}`);
+    if (parts.length) L.text(ctx, parts.join(' · '), tx, y + 17.4, 'small', { type: { color: 'rain', weight: 'semibold' }, maxWidth: w - (tx - x) - 2 });
+    if (d.goodWeather === true) C.pill(ctx, x + w - 3 - ((() => { L.setType(ctx, 'micro', { weight: 'semibold' }); return L.measure(ctx, ctx.t('pdf.goodWeather')) + 3; })()), y + 2, ctx.t('pdf.goodWeather'));
+    return y + h;
+  }
+
+  function stageFacts(ctx, x, y, w, d) {
+    const m = ctx.model;
+    const facts = [];
+    const climbs = (m.climbs || []).filter((cb) => cb.stage === d.number).sort((a, b) => b.gainM - a.gainM).slice(0, 3);
+    for (const cb of climbs) {
+      facts.push(ctx.t('pdf.climbFact', { km: ctx.fmt.int(cb.fromKm - d.startKm), len: ctx.fmt.dec(cb.lengthKm, 1), gain: ctx.fmt.int(cb.gainM), pct: ctx.fmt.dec(cb.avgGradePct, 1) }));
+    }
+    if (d.waterKm >= 2) facts.push(ctx.t('pdf.waterPill', { km: ctx.fmt.int(d.waterKm) }));
+    if (!facts.length) return y;
+    L.text(ctx, ctx.t('pdf.stageFacts'), x, y, 'kicker', { type: { color: 'muted' } });
+    let fy = y + 4.4;
+    L.setType(ctx, 'small');
+    for (const f of facts) {
+      const ls = L.wrap(ctx, f, w - 3.5, 2);
+      C.fillC(ctx, 'teal');
+      ctx.doc.circle(x + 1, fy + 1.3, 0.55, 'F');
+      L.textBlock(ctx, ls, x + 3.5, fy, 'small', { type: { color: 'text' } });
+      fy += L.textHeight(ctx, ls.length, 'small') + 1.4;
+    }
+    return fy;
+  }
+
+  function overnightBlock(ctx, x, y, w, d) {
+    if (!d.overnight.length) return y;
+    L.text(ctx, ctx.t('pdf.accommodation'), x, y, 'kicker', { type: { color: 'muted' } });
+    let oy = y + 4.4;
+    L.setType(ctx, 'small');
+    for (const o of d.overnight.slice(0, 2)) {
+      C.icon(ctx, 'bed', x, oy + 0.1, 2.9, 'teal');
+      L.text(ctx, [o.name, ctx.fmt.overnightStatus(o.status)].filter(Boolean).join(' · '), x + 4.2, oy, 'smallStrong', { maxWidth: w - 4.2 });
+      oy += 3.6;
+      const info = [o.address, o.phone, o.website].filter(Boolean).join(' · ');
+      if (info) {
+        const ls = L.wrap(ctx, info, w - 4.2, 2);
+        L.textBlock(ctx, ls, x + 4.2, oy, 'micro');
+        oy += L.textHeight(ctx, ls.length, 'micro') + 1.4;
+      }
+    }
+    return oy;
+  }
+
+  function notesBlock(ctx, x, y, w, h, d) {
+    if (h < 12) return;
+    L.text(ctx, ctx.t('pdf.notes'), x, y, 'kicker', { type: { color: 'muted' } });
+    let ny = y + 4.6;
+    if (d.notes) {
+      L.setType(ctx, 'small');
+      const ls = L.wrap(ctx, d.notes, w, Math.max(1, Math.floor((h - 6) / 3.4)));
+      L.textBlock(ctx, ls, x, ny, 'small', { type: { color: 'text' } });
+      ny += L.textHeight(ctx, ls.length, 'small') + 2;
+    }
+    if (y + h - ny > 6) C.ruledLines(ctx, x, ny, w, y + h - ny, 6.2);
+  }
 
   /** Stage numbers a km range touches, as "2" or "2–3". */
   function stagesFor(m, fromKm, toKm) {
@@ -451,59 +796,6 @@
     return out;
   }
 
-  // =============================================================== 3. route map ===
-  register({
-    id: 'map',
-    labelKey: 'pdf.section.map',
-    available: (m) => !!m.route,
-    render(ctx) {
-      const m = ctx.model;
-      const label = ctx.t('pdf.section.map');
-      ctx.newPage({ section: label });
-      let y = runningHeader(ctx, label);
-      y += C.sectionTitle(ctx, 15, y, 180, ctx.t('pdf.routeMap'), { style: 'h1', rule: false, note: ctx.t('pdf.mapSource') }) + 1;
-      // Stage list height decides the map height.
-      const rows = Math.ceil(m.rides.length / 2);
-      const listH = Math.min(rows, 26) * 4.6 + 10;
-      const mapH = Math.max(110, ctx.theme.footerY - 8 - y - listH);
-      const box = { x: 15, y, w: 180, h: mapH };
-      const proj = C.mapView(ctx, box, m, { style: 'light', stageMarkers: 'numbered', labels: 'all', countries: true });
-      C.drawC(ctx, 'ruleStrong', 0.25);
-      ctx.doc.rect(box.x, box.y, box.w, box.h, 'S');
-      if (proj) scaleBar(ctx, box, proj);
-      y += mapH + 6;
-      // Stage index in two columns.
-      const half = Math.ceil(m.rides.length / 2);
-      m.rides.forEach((d, i) => {
-        const colX = i < half ? 15 : 108;
-        const ry = y + (i < half ? i : i - half) * 4.6;
-        if (ry > ctx.theme.footerY - 9) return;
-        C.fillC(ctx, i % 2 ? 'tealMid' : 'teal');
-        ctx.doc.circle(colX + 1.8, ry + 1.4, 1.7, 'F');
-        L.text(ctx, String(d.number), colX + 1.8, ry + 0.25, 'micro', { align: 'center', type: { color: 'paper', weight: 'bold', size: 5.4 } });
-        L.text(ctx, stageTitle(ctx, d), colX + 5, ry + 0.1, 'small', { type: { color: 'text' }, maxWidth: 64 });
-        L.text(ctx, `${ctx.fmt.km(d.distanceKm)} ${ctx.t('pdf.unit.km')}`, colX + 87, ry + 0.1, 'small', { align: 'right', type: { color: 'ink', weight: 'semibold' } });
-      });
-    },
-  });
-
-  function scaleBar(ctx, box, proj) {
-    const kmPerMm = 111.32 / proj.scale;
-    const target = 28 * kmPerMm;
-    const km = C.niceStep(target, 1);
-    const w = km / kmPerMm;
-    const x = box.x + 5, y = box.y + box.h - 7;
-    C.fillC(ctx, 'paper');
-    C.alpha(ctx, 0.85);
-    ctx.doc.roundedRect(x - 2, y - 3.6, w + 4 + 16, 7.4, 1, 1, 'F');
-    C.alpha(ctx, 1);
-    C.drawC(ctx, 'ink', 0.35);
-    ctx.doc.line(x, y, x + w, y);
-    ctx.doc.line(x, y - 1, x, y + 1);
-    ctx.doc.line(x + w, y - 1, x + w, y + 1);
-    L.text(ctx, `${ctx.fmt.int(km)} ${ctx.t('pdf.unit.km')}`, x + w + 2, y - 1.2, 'micro', { type: { color: 'ink', weight: 'semibold' } });
-  }
-
   // ============================================================ 4. climate report ===
   register({
     id: 'climate',
@@ -512,20 +804,13 @@
     render(ctx) {
       const m = ctx.model;
       const cl = m.climate;
+      const F = frameOf(ctx);
       const label = ctx.t('pdf.section.climate');
       ctx.newPage({ section: label });
       let y = runningHeader(ctx, label);
-      y += C.sectionTitle(ctx, 15, y, 180, ctx.t('pdf.climateReport'), { style: 'h1', rule: false }) + 0.5;
-      L.text(ctx, weatherNote(ctx), 15, y, 'small', { type: { color: 'teal', weight: 'semibold' }, maxWidth: 180 });
+      y += C.sectionTitle(ctx, F.x, y, F.w, ctx.t('pdf.climateReport'), { style: 'h1', rule: false }) + 0.5;
+      L.text(ctx, weatherNote(ctx), F.x, y, 'small', { type: { color: 'teal', weight: 'semibold' }, maxWidth: F.w });
       y += 7;
-      C.climateChart(ctx, { x: 15, y, w: 180, h: 62 }, m);
-      y += 63;
-      C.legend(ctx, 23, y, [
-        { kind: 'line', color: 'temp', label: ctx.t('pdf.legend.temp') },
-        ...(cl.hasRange ? [{ kind: 'band', color: 'tempWash', label: ctx.t('pdf.legend.range') }] : []),
-        { kind: 'bar', color: 'rain', label: ctx.t('pdf.legend.rain') },
-      ]);
-      y += 9;
       const k = [
         [isNum(cl.meanTempC) ? ctx.fmt.dec(cl.meanTempC, 1) : '—', '°C', ctx.t('pdf.kpi.meanTemp')],
         [cl.hasRange ? `${ctx.fmt.int(cl.typicalLowC)}–${ctx.fmt.int(cl.typicalHighC)}` : '—', '°C', ctx.t('pdf.kpi.typicalRange')],
@@ -533,41 +818,101 @@
         [cl.goodKnown ? `${cl.goodDays} / ${cl.goodKnown}` : '—', '', ctx.t('pdf.kpi.goodDays')],
       ];
       if (cl.hasWind) k.push([ctx.fmt.dec(cl.meanWindMs, 1), ctx.t('pdf.unit.ms'), ctx.t('pdf.kpi.wind', { head: cl.headwindDays, tail: cl.tailwindDays })]);
-      const kw = (180 - (k.length - 1) * 5) / k.length;
-      k.forEach((v, i) => C.kpi(ctx, 15 + i * (kw + 5), y, kw, v[0], v[1], v[2]));
-      y += 19;
-      // Table by day.
-      y += C.sectionTitle(ctx, 15, y, 180, ctx.t('pdf.climateByDay'));
-      const cols = [
-        { k: 'day', x: 15, w: 9 }, { k: 'date', x: 25, w: 20 }, { k: 'stage', x: 46, w: 62 },
-        { k: 'icon', x: 110, w: 8 }, { k: 'temp', x: 120, w: 15, right: true }, { k: 'range', x: 137, w: 18, right: true },
-        { k: 'rain', x: 157, w: 14, right: true }, { k: 'wind', x: 173, w: 12, right: true }, { k: 'good', x: 187, w: 8, right: true },
-      ];
+      if (F.land) {
+        // Chart left, key figures stacked at the right.
+        const kw = 52;
+        const cw = F.w - kw - 8;
+        C.climateChart(ctx, { x: F.x, y, w: cw, h: 60 }, m);
+        climateLegend(ctx, F.x + 8, y + 61);
+        k.forEach((v, i) => C.kpi(ctx, F.x + cw + 8, y + i * 13, kw, v[0], v[1], v[2]));
+        y += Math.max(68, k.length * 13) + 3;
+      } else {
+        C.climateChart(ctx, { x: F.x, y, w: F.w, h: 62 }, m);
+        y += 63;
+        climateLegend(ctx, F.x + 8, y);
+        y += 9;
+        const kw = (F.w - (k.length - 1) * 5) / k.length;
+        k.forEach((v, i) => C.kpi(ctx, F.x + i * (kw + 5), y, kw, v[0], v[1], v[2]));
+        y += 19;
+      }
+      // Table by day; continues on further pages for long tours.
+      const cols = climateColumns(ctx);
       const head = { day: '#', date: ctx.t('pdf.col.date'), stage: ctx.t('pdf.col.route'), icon: '', temp: '°C', range: ctx.t('pdf.col.range'), rain: ctx.t('pdf.unit.mm'), wind: ctx.t('pdf.unit.ms'), good: '✓' };
-      for (const c of cols) L.text(ctx, head[c.k], c.right ? c.x + c.w : c.x, y, 'kicker', { align: c.right ? 'right' : 'left', type: { color: 'muted' } });
-      y += 4.6;
-      const rowH = Math.min(6.4, (ctx.theme.footerY - 10 - y - 8) / Math.max(1, m.days.length));
+      const tableHead = (ty) => {
+        for (const c of cols) L.text(ctx, head[c.k], c.right ? c.x + c.w : c.x, ty, 'kicker', { align: c.right ? 'right' : 'left', type: { color: 'muted' } });
+        return ty + 4.6;
+      };
+      y += C.sectionTitle(ctx, F.x, y, F.w, ctx.t('pdf.climateByDay'));
+      y = tableHead(y);
+      const flow = new L.Flow(ctx, { meta: { section: label }, header: (c) => tableHead(runningHeader(c, label)) });
+      flow.started = true;
+      flow.y = y;
+      const rowH = 5.8;
       m.days.forEach((d, i) => {
-        const ry = y + i * rowH;
-        if (i % 2 === 0) { C.fillC(ctx, 'panelAlt'); ctx.doc.rect(15, ry - 0.9, 180, rowH, 'F'); }
+        const ry = flow.place(rowH) + 0.9;
+        if (i % 2 === 0) { C.fillC(ctx, 'panelAlt'); ctx.doc.rect(F.x, ry - 0.9, F.w, rowH, 'F'); }
         const cy = ry + rowH / 2 - 2.0;
-        L.text(ctx, d.ride ? String(d.number) : ctx.t('pdf.restShort'), 15, cy, 'small', { type: { color: 'ink', weight: 'semibold' } });
-        L.text(ctx, ctx.fmt.dayMonthWeekday(d.dateIso), 25, cy, 'small');
-        L.text(ctx, d.ride ? stageTitle(ctx, d) : ctx.t('pdf.restDayAt', { place: placeName(ctx, d.end) }), 46, cy, 'small', { type: { color: 'text' }, maxWidth: 62 });
-        if (d.icon) C.weatherIcon(ctx, 113.5, ry + rowH / 2 - 0.8, Math.min(4.6, rowH * 0.8), d.icon);
-        const r = (key, v) => { const c = cols.find((q) => q.k === key); L.text(ctx, v, c.x + c.w, cy, 'small', { align: 'right', type: { color: 'ink' } }); };
+        const col = (key) => cols.find((q) => q.k === key);
+        L.text(ctx, d.ride ? String(d.number) : ctx.t('pdf.restShort'), col('day').x, cy, 'small', { type: { color: 'ink', weight: 'semibold' } });
+        L.text(ctx, ctx.fmt.dayMonthWeekday(d.dateIso), col('date').x, cy, 'small');
+        L.text(ctx, d.ride ? stageTitle(ctx, d) : ctx.t('pdf.restDayAt', { place: placeName(ctx, d.end) }), col('stage').x, cy, 'small', { type: { color: 'text' }, maxWidth: col('stage').w });
+        if (d.icon) C.weatherIcon(ctx, col('icon').x + 3.5, ry + rowH / 2 - 0.8, 4.4, d.icon);
+        const r = (key, v) => { const c = col(key); L.text(ctx, v, c.x + c.w, cy, 'small', { align: 'right', type: { color: 'ink' } }); };
         r('temp', isNum(d.tempC) ? ctx.fmt.dec(d.tempC, 1) : '—');
         r('range', isNum(d.tempLowC) && isNum(d.tempHighC) ? `${ctx.fmt.dec(d.tempLowC, 0)}–${ctx.fmt.dec(d.tempHighC, 0)}` : '—');
         r('rain', isNum(d.rainMm) ? ctx.fmt.dec(d.rainMm, 1) : '—');
         r('wind', isNum(d.windMs) ? ctx.fmt.dec(d.windMs, 1) : '—');
         r('good', d.goodWeather === true ? '✓' : (d.goodWeather === false ? '·' : ''));
       });
-      y += m.days.length * rowH + 3;
+      flow.gap(5);
+      // Wind along the route, where the page has room for it.
+      if (cl.hasWind && flow.remaining() >= 44) {
+        const wy = flow.place(40);
+        windChart(ctx, { x: F.x, y: wy, w: F.w, h: 38 }, m);
+        flow.gap(4);
+      }
       L.setType(ctx, 'micro');
-      const about = L.wrap(ctx, ctx.t('pdf.climateAbout'), 180, 4);
-      if (y + L.textHeight(ctx, about.length, 'micro') < ctx.theme.footerY - 7) L.textBlock(ctx, about, 15, y, 'micro');
+      const about = L.wrap(ctx, ctx.t('pdf.climateAbout'), F.w, 4);
+      const ah = L.textHeight(ctx, about.length, 'micro');
+      if (flow.remaining() >= ah) L.textBlock(ctx, about, F.x, flow.place(ah), 'micro');
     },
   });
+
+  function climateColumns(ctx) {
+    const F = frameOf(ctx);
+    const stageW = F.w - 118;
+    const defs = [['day', 9], ['date', 20], ['stage', stageW], ['icon', 8], ['temp', 15, true], ['range', 18, true], ['rain', 14, true], ['wind', 12, true], ['good', 8, true]];
+    let x = F.x;
+    return defs.map(([k, w, right]) => { const c = { k, x, w, right: !!right }; x += w + 2; return c; });
+  }
+
+  /** Effective wind per riding day: tailwind up, headwind down (m/s along the route). */
+  function windChart(ctx, box, model) {
+    const doc = ctx.doc;
+    const rides = model.rides.filter((d) => isNum(d.windMs));
+    if (!rides.length) return;
+    C.sectionTitle(ctx, box.x, box.y, box.w, ctx.t('pdf.windTitle'), { note: ctx.t('pdf.windNote') });
+    const plot = { x: box.x + 9, y: box.y + 9, w: box.w - 10, h: box.h - 14 };
+    const vals = rides.map((d) => (isNum(d.windEffect) ? d.windEffect * d.windMs : 0));
+    const vmax = Math.max(1, ...vals.map((v) => Math.abs(v)));
+    const mid = plot.y + plot.h / 2;
+    C.drawC(ctx, 'ruleStrong', 0.22);
+    doc.line(plot.x, mid, plot.x + plot.w, mid);
+    L.text(ctx, `+${ctx.fmt.int(vmax)}`, plot.x - 1.4, plot.y - 1, 'micro', { align: 'right' });
+    L.text(ctx, `−${ctx.fmt.int(vmax)}`, plot.x - 1.4, plot.y + plot.h - 1.8, 'micro', { align: 'right' });
+    const bw = plot.w / rides.length;
+    rides.forEach((d, i) => {
+      const v = vals[i];
+      const h = (Math.abs(v) / vmax) * (plot.h / 2);
+      doc.setFillColor(v >= 0 ? '#2e8b57' : '#d9734e');
+      if (h > 0.05) doc.rect(plot.x + i * bw + bw * 0.2, v >= 0 ? mid - h : mid, bw * 0.6, h, 'F');
+      if (bw >= 3.2 || i % Math.ceil(3.2 / bw) === 0) L.text(ctx, String(d.number), plot.x + i * bw + bw / 2, plot.y + plot.h + 0.8, 'micro', { align: 'center' });
+    });
+    C.legend(ctx, plot.x, box.y + box.h - 1.4, [
+      { kind: 'bar', color: '#2e8b57', label: ctx.t('pdf.windTail') },
+      { kind: 'bar', color: '#d9734e', label: ctx.t('pdf.windHead') },
+    ]);
+  }
 
   // ======================================================= 5. terrain & difficulty ===
   register({
@@ -576,27 +921,17 @@
     available: (m) => !!m.elevation,
     render(ctx) {
       const m = ctx.model;
+      const F = frameOf(ctx);
       const label = ctx.t('pdf.section.terrain');
       ctx.newPage({ section: label });
       let y = runningHeader(ctx, label);
-      y += C.sectionTitle(ctx, 15, y, 180, ctx.t('pdf.terrainTitle'), { style: 'h1', rule: false }) + 4;
-      // Stage difficulty.
-      y += C.sectionTitle(ctx, 15, y, 180, ctx.t('pdf.stageDifficulty'), { note: ctx.t('pdf.stageDifficultyNote') });
+      y += C.sectionTitle(ctx, F.x, y, F.w, ctx.t('pdf.terrainTitle'), { style: 'h1', rule: false }) + 4;
       const items = m.rides.map((d) => ({
         label: ctx.t('pdf.stageShort', { n: d.number }),
         value: d.gainM,
         valueLabel: `${ctx.fmt.int(d.gainM)} ${ctx.t('unit.ascent')} · ${isNum(d.climbDensity) ? ctx.fmt.dec(d.climbDensity, 1) : '—'} ${ctx.t('pdf.unit.mPerKm')}`,
         color: 'teal',
       }));
-      const bh = Math.min(items.length * 4.6, 70);
-      C.bars(ctx, { x: 15, y, w: 180, h: bh }, items, { labelW: 16, valueW: 34, rowH: 4.6 });
-      y += bh + 6;
-      // Distributions side by side.
-      const half = (180 - 8) / 2;
-      const gy = y;
-      C.sectionTitle(ctx, 15, gy, half, ctx.t('pdf.gradientDist'));
-      C.sectionTitle(ctx, 15 + half + 8, gy, half, ctx.t('pdf.altitudeDist'));
-      y += 7.5;
       const total = m.gradients.reduce((s, b) => s + b.km, 0) || 1;
       const gItems = m.gradients.map((b) => ({
         label: ctx.t(`pdf.grad.${b.key}`), value: b.km,
@@ -605,26 +940,53 @@
       }));
       const aBins = m.altitudes.filter((b) => b.km > 0.05 || b.from === 0);
       const aItems = aBins.map((b) => ({ label: `${ctx.fmt.int(b.from)}–${ctx.fmt.int(b.to)} ${ctx.t('pdf.unit.m')}`, value: b.km, valueLabel: `${ctx.fmt.int(b.km)} ${ctx.t('pdf.unit.km')}`, color: 'tealMid' }));
-      const dh = Math.max(gItems.length, aItems.length) * 4.4;
-      C.bars(ctx, { x: 15, y, w: half, h: gItems.length * 4.4 }, gItems, { labelW: 19, valueW: 24, rowH: 4.4 });
-      C.bars(ctx, { x: 15 + half + 8, y, w: half, h: aItems.length * 4.4 }, aItems.slice().reverse(), { labelW: 23, valueW: 14, rowH: 4.4 });
-      y += dh + 6;
+      if (F.land) {
+        // Stage difficulty left; gradients and altitude stacked at the right.
+        const lw = (F.w - 10) * 0.52, rx = F.x + lw + 10, rw = F.r - rx;
+        C.sectionTitle(ctx, F.x, y, lw, ctx.t('pdf.stageDifficulty'), { note: ctx.t('pdf.stageDifficultyNote') });
+        const rowH = Math.max(2.6, Math.min(4.6, 80 / Math.max(1, items.length)));
+        const bh = items.length * rowH;
+        C.bars(ctx, { x: F.x, y: y + 7.5, w: lw, h: bh }, items, { labelW: 16, valueW: 34, rowH });
+        let ry = y;
+        C.sectionTitle(ctx, rx, ry, rw, ctx.t('pdf.gradientDist'));
+        C.bars(ctx, { x: rx, y: ry + 7.5, w: rw, h: gItems.length * 4.2 }, gItems, { labelW: 19, valueW: 24, rowH: 4.2 });
+        ry += 7.5 + gItems.length * 4.2 + 4;
+        C.sectionTitle(ctx, rx, ry, rw, ctx.t('pdf.altitudeDist'));
+        const aRow = Math.min(4.2, Math.max(2.6, (y + 7.5 + Math.max(bh, 80) - ry - 7.5) / Math.max(1, aItems.length)));
+        C.bars(ctx, { x: rx, y: ry + 7.5, w: rw, h: aItems.length * aRow }, aItems.slice().reverse(), { labelW: 23, valueW: 14, rowH: aRow });
+        ry += 7.5 + aItems.length * aRow;
+        y = Math.max(y + 7.5 + bh, ry) + 6;
+      } else {
+        y += C.sectionTitle(ctx, F.x, y, F.w, ctx.t('pdf.stageDifficulty'), { note: ctx.t('pdf.stageDifficultyNote') });
+        const bh = Math.min(items.length * 4.6, 70);
+        C.bars(ctx, { x: F.x, y, w: F.w, h: bh }, items, { labelW: 16, valueW: 34, rowH: 4.6 });
+        y += bh + 6;
+        const half = (F.w - 8) / 2;
+        C.sectionTitle(ctx, F.x, y, half, ctx.t('pdf.gradientDist'));
+        C.sectionTitle(ctx, F.x + half + 8, y, half, ctx.t('pdf.altitudeDist'));
+        y += 7.5;
+        const dh = Math.max(gItems.length, aItems.length) * 4.4;
+        C.bars(ctx, { x: F.x, y, w: half, h: gItems.length * 4.4 }, gItems, { labelW: 19, valueW: 24, rowH: 4.4 });
+        C.bars(ctx, { x: F.x + half + 8, y, w: half, h: aItems.length * 4.4 }, aItems.slice().reverse(), { labelW: 23, valueW: 14, rowH: 4.4 });
+        y += dh + 6;
+      }
       // Climbs.
       const climbs = m.climbs.slice().sort((a, b) => b.gainM - a.gainM).slice(0, 10).sort((a, b) => a.fromKm - b.fromKm);
       if (climbs.length && y < ctx.theme.footerY - 30) {
-        y += C.sectionTitle(ctx, 15, y, 180, ctx.t('pdf.longestClimbs'), { note: ctx.t('pdf.climbsNote') });
+        y += C.sectionTitle(ctx, F.x, y, F.w, ctx.t('pdf.longestClimbs'), { note: ctx.t('pdf.climbsNote') });
+        const k = F.w / 180;
         const cols = [
-          { k: 'stage', x: 15, w: 14, h: ctx.t('pdf.col.stage') }, { k: 'km', x: 31, w: 30, h: ctx.t('pdf.col.atKm') },
-          { k: 'len', x: 63, w: 22, h: ctx.t('pdf.col.length'), right: true }, { k: 'gain', x: 87, w: 22, h: ctx.t('pdf.col.gain'), right: true },
-          { k: 'avg', x: 111, w: 22, h: ctx.t('pdf.col.avgGrade'), right: true }, { k: 'max', x: 135, w: 26, h: ctx.t('pdf.col.maxGrade'), right: true },
-          { k: 'top', x: 163, w: 32, h: ctx.t('pdf.col.top'), right: true },
-        ];
+          { k: 'stage', x: 0, w: 14, h: ctx.t('pdf.col.stage') }, { k: 'km', x: 16, w: 30, h: ctx.t('pdf.col.atKm') },
+          { k: 'len', x: 48, w: 22, h: ctx.t('pdf.col.length'), right: true }, { k: 'gain', x: 72, w: 22, h: ctx.t('pdf.col.gain'), right: true },
+          { k: 'avg', x: 96, w: 22, h: ctx.t('pdf.col.avgGrade'), right: true }, { k: 'max', x: 120, w: 26, h: ctx.t('pdf.col.maxGrade'), right: true },
+          { k: 'top', x: 148, w: 32, h: ctx.t('pdf.col.top'), right: true },
+        ].map((c) => ({ ...c, x: F.x + c.x * k, w: c.w * k }));
         for (const c of cols) L.text(ctx, c.h, c.right ? c.x + c.w : c.x, y, 'kicker', { align: c.right ? 'right' : 'left', type: { color: 'muted' } });
         y += 4.6;
         const rowH = 5.2;
         for (const [i, cb] of climbs.entries()) {
           if (y + rowH > ctx.theme.footerY - 12) break;
-          if (i % 2 === 0) { C.fillC(ctx, 'panelAlt'); ctx.doc.rect(15, y - 0.9, 180, rowH, 'F'); }
+          if (i % 2 === 0) { C.fillC(ctx, 'panelAlt'); ctx.doc.rect(F.x, y - 0.9, F.w, rowH, 'F'); }
           const v = {
             stage: String(cb.stage || '–'), km: `${ctx.fmt.int(cb.fromKm)}–${ctx.fmt.int(cb.toKm)}`,
             len: `${ctx.fmt.dec(cb.lengthKm, 1)} ${ctx.t('pdf.unit.km')}`, gain: `${ctx.fmt.int(cb.gainM)} ${ctx.t('unit.ascent')}`,
@@ -636,8 +998,8 @@
         y += 3;
       }
       L.setType(ctx, 'micro');
-      const about = L.wrap(ctx, ctx.t('pdf.terrainAbout'), 180, 4);
-      if (y + L.textHeight(ctx, about.length, 'micro') < ctx.theme.footerY - 7) L.textBlock(ctx, about, 15, y, 'micro');
+      const about = L.wrap(ctx, ctx.t('pdf.terrainAbout'), F.w, 4);
+      if (y + L.textHeight(ctx, about.length, 'micro') < ctx.theme.footerY - 7) L.textBlock(ctx, about, F.x, y, 'micro');
     },
   });
 
@@ -648,58 +1010,68 @@
     available: () => true,
     render(ctx) {
       const m = ctx.model;
+      const F = frameOf(ctx);
       const label = ctx.t('pdf.section.journal');
       const flow = new L.Flow(ctx, { meta: { section: label }, header: (c) => runningHeader(c, label) });
       let y = flow.place(9);
-      C.sectionTitle(ctx, 15, y, 180, ctx.t('pdf.journalTitle'), { style: 'h1', rule: false });
-      // Accommodation by night.
-      // One night per calendar day (rest days included).
-      const nights = m.days;
+      C.sectionTitle(ctx, F.x, y, F.w, ctx.t('pdf.journalTitle'), { style: 'h1', rule: false });
       y = flow.place(8, 10);
-      C.sectionTitle(ctx, 15, y, 180, ctx.t('pdf.accommodation'));
-      for (const d of nights) {
+      C.sectionTitle(ctx, F.x, y, F.w, ctx.t('pdf.accommodation'));
+      const infoX = F.x + 59, infoW = F.r - infoX;
+      for (const d of m.days) {
         const has = d.overnight.length > 0;
         const lines = has ? d.overnight.map((o) => [o.name, ctx.fmt.overnightStatus(o.status), o.address, o.phone, o.website].filter(Boolean).join(' · ')) : [];
         L.setType(ctx, 'small');
-        const wrapped = lines.flatMap((s) => L.wrap(ctx, s, 120, 2));
+        const wrapped = lines.flatMap((s) => L.wrap(ctx, s, infoW - 1, 2));
         const h = Math.max(7.2, L.textHeight(ctx, wrapped.length, 'small') + 3.4);
         const ry = flow.place(h);
-        L.text(ctx, ctx.t('pdf.nightAfter', { n: d.index + 1 }), 15, ry + 1.2, 'smallStrong', { maxWidth: 24 });
-        L.text(ctx, ctx.fmt.dayMonthWeekday(d.dateIso), 15, ry + 4.2, 'micro');
-        L.text(ctx, placeName(ctx, d.end), 41, ry + 1.2, 'smallStrong', { maxWidth: 30, type: { color: 'ink' } });
-        if (has) L.textBlock(ctx, wrapped, 74, ry + 1.2, 'small', { type: { color: 'text' } });
-        else C.ruledLines(ctx, 74, ry - 0.4, 121, 5.6, 5.6);
+        L.text(ctx, ctx.t('pdf.nightAfter', { n: d.index + 1 }), F.x, ry + 1.2, 'smallStrong', { maxWidth: 24 });
+        L.text(ctx, ctx.fmt.dayMonthWeekday(d.dateIso), F.x, ry + 4.2, 'micro');
+        L.text(ctx, placeName(ctx, d.end), F.x + 26, ry + 1.2, 'smallStrong', { maxWidth: 30, type: { color: 'ink' } });
+        if (has) L.textBlock(ctx, wrapped, infoX, ry + 1.2, 'small', { type: { color: 'text' } });
+        else C.ruledLines(ctx, infoX, ry - 0.4, infoW, 5.6, 5.6);
         C.drawC(ctx, 'rule', 0.18);
-        ctx.doc.line(15, ry + h, 195, ry + h);
+        ctx.doc.line(F.x, ry + h, F.r, ry + h);
       }
-      // Stage notes collected.
       const withNotes = m.days.filter((d) => d.notes);
       if (withNotes.length) {
         flow.gap(5);
         y = flow.place(8, 10);
-        C.sectionTitle(ctx, 15, y, 180, ctx.t('pdf.stageNotes'));
+        C.sectionTitle(ctx, F.x, y, F.w, ctx.t('pdf.stageNotes'));
         for (const d of withNotes) {
           L.setType(ctx, 'small');
-          const ls = L.wrap(ctx, d.notes, 150);
+          const ls = L.wrap(ctx, d.notes, F.w - 30);
           const h = L.textHeight(ctx, ls.length, 'small') + 3;
           const ry = flow.place(h);
-          L.text(ctx, d.ride ? ctx.t('pdf.stageN', { n: d.number }) : ctx.t('pdf.restShort'), 15, ry + 0.2, 'smallStrong');
-          L.textBlock(ctx, ls, 45, ry + 0.2, 'small', { type: { color: 'text' } });
+          L.text(ctx, d.ride ? ctx.t('pdf.stageN', { n: d.number }) : ctx.t('pdf.restShort'), F.x, ry + 0.2, 'smallStrong');
+          L.textBlock(ctx, ls, F.x + 30, ry + 0.2, 'small', { type: { color: 'text' } });
         }
       }
-      // Contacts and observations: ruled space (observations fill the last page).
+      // Contacts and observations: ruled space (side by side in landscape; observations
+      // fill the last page).
       flow.gap(5);
+      if (F.land) {
+        if (flow.remaining() < 50) flow.newPage();
+        y = flow.y;
+        const half = (F.w - 10) / 2;
+        C.sectionTitle(ctx, F.x, y, half, ctx.t('pdf.contacts'));
+        C.ruledLines(ctx, F.x, y + 6, half, flow.bottom - y - 8, 7);
+        C.sectionTitle(ctx, F.x + half + 10, y, half, ctx.t('pdf.observations'));
+        C.ruledLines(ctx, F.x + half + 10, y + 6, half, flow.bottom - y - 8, 7);
+        flow.y = flow.bottom;
+        return;
+      }
       y = flow.place(8 + 28);
-      C.sectionTitle(ctx, 15, y, 180, ctx.t('pdf.contacts'));
-      C.ruledLines(ctx, 15, y + 6, 180, 28, 7);
+      C.sectionTitle(ctx, F.x, y, F.w, ctx.t('pdf.contacts'));
+      C.ruledLines(ctx, F.x, y + 6, F.w, 28, 7);
       flow.gap(5);
       if (flow.remaining() < 50) flow.newPage();
       y = flow.y;
-      C.sectionTitle(ctx, 15, y, 180, ctx.t('pdf.observations'));
-      C.ruledLines(ctx, 15, y + 6, 180, flow.bottom - y - 8, 7);
+      C.sectionTitle(ctx, F.x, y, F.w, ctx.t('pdf.observations'));
+      C.ruledLines(ctx, F.x, y + 6, F.w, flow.bottom - y - 8, 7);
       flow.y = flow.bottom;
     },
   });
 
-  NS.pages = { MODULES, register, placeName, stageTitle, highlightCards, practicalNotes };
+  NS.pages = { MODULES, ORDER, register, frameOf, placeName, stageTitle, highlightCards, practicalNotes, rbColumns, routeNotesHeight };
 })(typeof window !== 'undefined' ? window : globalThis);

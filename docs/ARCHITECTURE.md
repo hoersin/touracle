@@ -108,6 +108,33 @@ elevation series, per-stage weather, overnight stops, countries along the route
 5. `tourbook_pdf.js` — rendering: fonts (Inter, SIL OFL, `frontend/fonts/`), formatting,
    modules, footers, document properties.
 
+Output formats (`options.format`, `layout.makeTheme`): orientation is a layout parameter,
+not a transform. `portrait` (A4 portrait, the editorial TourBook), `landscape` (A4
+landscape: page size, margins, footer and every module's composition change — side-by-side
+charts, wider stage table with a notes column, stacked key figures, two-column terrain and
+journal) and `ridebook` (the landscape system; the daily-stages module renders one page per
+day: stage map, key figures, weather, climbs, overnight stay, notes, stage profile). Page
+modules take their frame from the theme (`pages.frameOf`); none uses fixed coordinates.
+Document order: overview, route map, daily stages, climate, terrain, journal. In portrait
+the notes on the route sit under the map's stage index (no near-empty page); the climate
+table continues on further pages for long tours and a wind chart uses free space.
+
+Maps (`frontend/tourbook/tourbook_maps.js`, `backend/map_tiles.py`): the cover inset, the
+main route map and the Ride Book stage maps are OpenTopoMap raster images with the tour
+drawn on top as vectors (stage colours, stage numbers, start / finish, water crossings,
+scale bar, north arrow, attribution). Frames are planned per format before layout
+(`maps.plan`, images fetched through `options.mapImage` → `POST /api/map_image`), with the
+zoom chosen so a tile pixel lands at 0.15–0.30 mm on paper (OpenTopoMap has no print
+resolution; its labels keep their designed size). The backend fetches only the tiles of a
+frame (≤ 120), at most two at a time server-wide, with a Touracle User-Agent, and keeps
+every tile in `cache/map_tiles/opentopomap/` for good (regeneration needs no network).
+Usage conditions checked on opentopomap.org/about: printed use allowed, CC-BY-SA,
+attribution "Map data: © OpenStreetMap contributors, SRTM | Map style: © OpenTopoMap
+(CC-BY-SA)" on every map, no mass downloads. The OSM standard tile servers are not used
+(their policy forbids offline use). Without tiles the vector map (Natural Earth) is drawn.
+Scale limit: a 2,000 km tour on one page is roughly 1:4,000,000 — small roads and contours
+appear on the Ride Book stage maps (about 1:250,000–1:500,000), not on the overview.
+
 Cover photo (optional): `backend/cover_images.py` searches, in parallel:
 - Wikimedia Commons (MediaWiki API, no key): CirrusSearch `nearcoord:` queries around the
   route's peaks and evenly spaced route points, answered together with the file metadata

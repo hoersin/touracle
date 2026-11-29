@@ -13,6 +13,8 @@
   const PT = 0.352778; // mm per point
 
   const THEME = {
+    format: 'portrait',
+    orientation: 'portrait',
     page: { w: 210, h: 297 },
     margin: { top: 15, right: 15, bottom: 17, left: 15 },
     gutter: 5,
@@ -67,6 +69,26 @@
     },
     space: { xxs: 1, xs: 2, s: 3, m: 5, l: 8, xl: 12 },
   };
+
+  /** Output formats. Orientation is a layout parameter: page size, margins, footer and
+   *  the composition of every page module depend on it (no scaling or rotation).
+   *  'ridebook' uses the landscape system with one page per riding stage. */
+  const FORMATS = {
+    portrait: { orientation: 'portrait', page: { w: 210, h: 297 }, margin: { top: 15, right: 15, bottom: 17, left: 15 }, footerY: 287.5 },
+    landscape: { orientation: 'landscape', page: { w: 297, h: 210 }, margin: { top: 13, right: 16, bottom: 14, left: 16 }, footerY: 201.5 },
+    ridebook: { orientation: 'landscape', page: { w: 297, h: 210 }, margin: { top: 13, right: 16, bottom: 14, left: 16 }, footerY: 201.5 },
+  };
+
+  function makeTheme(format) {
+    const f = FORMATS[format] || FORMATS.portrait;
+    const theme = JSON.parse(JSON.stringify(THEME));
+    theme.format = FORMATS[format] ? format : 'portrait';
+    theme.orientation = f.orientation;
+    theme.page = { ...f.page };
+    theme.margin = { ...f.margin };
+    theme.footerY = f.footerY;
+    return theme;
+  }
 
   function contentBox(theme = THEME) {
     const m = theme.margin;
@@ -214,5 +236,5 @@
     }
   }
 
-  NS.layout = { THEME, PT, contentBox, col, color, setType, lineHeight, ascent, measure, spacedWidth, wrap, ellipsis, textBlock, text, textHeight, Flow };
+  NS.layout = { THEME, FORMATS, makeTheme, PT, contentBox, col, color, setType, lineHeight, ascent, measure, spacedWidth, wrap, ellipsis, textBlock, text, textHeight, Flow };
 })(typeof window !== 'undefined' ? window : globalThis);

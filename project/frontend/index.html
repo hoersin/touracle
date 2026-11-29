@@ -4599,6 +4599,15 @@
     <p id="tbwPresetNote" class="wm-tbw-note"></p>
   </div>
   <div class="wm-tbw-group">
+    <div class="wm-tbw-label" data-i18n="tbw.format">Format</div>
+    <div id="tbwFormat" class="wm-pref-segmented wm-tbw-seg" role="radiogroup" data-i18n-aria-label="tbw.format" aria-label="Format">
+      <button type="button" class="wm-pref-segmented-btn" role="radio" data-format="portrait" aria-checked="true" data-i18n="tbw.format.portrait">Portrait</button>
+      <button type="button" class="wm-pref-segmented-btn" role="radio" data-format="landscape" aria-checked="false" data-i18n="tbw.format.landscape">Landscape</button>
+      <button type="button" class="wm-pref-segmented-btn" role="radio" data-format="ridebook" aria-checked="false" data-i18n="tbw.format.ridebook">Ride Book</button>
+    </div>
+    <p id="tbwFormatNote" class="wm-tbw-note"></p>
+  </div>
+  <div class="wm-tbw-group">
     <div class="wm-tbw-label" data-i18n="tbw.contents">Contents</div>
     <ol id="tbwContents" class="wm-tbw-contents"></ol>
   </div>
@@ -5461,6 +5470,7 @@
   <script src="/frontend/tourbook/tourbook_model.js?v=1"></script>
   <script src="/frontend/tourbook/tourbook_layout.js?v=1"></script>
   <script src="/frontend/tourbook/tourbook_components.js?v=1"></script>
+  <script src="/frontend/tourbook/tourbook_maps.js?v=1"></script>
   <script src="/frontend/tourbook/tourbook_pages.js?v=1"></script>
   <script src="/frontend/tourbook/tourbook_pdf.js?v=1"></script>
   <script src="/frontend/viewer/doc_viewer.js?v=1"></script>

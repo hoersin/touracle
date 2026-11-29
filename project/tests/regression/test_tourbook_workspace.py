@@ -134,7 +134,7 @@ def test_create_view_and_return_without_download(loaded):
     assert page.inner_text('#tourBookCreateBtn') == 'New version…'
     assert not page.is_disabled('#tourBookPrintBtn')
     assert page.evaluate("[...document.querySelectorAll('#tbwContents li')].map(l => l.dataset.section)") == \
-        ['overview', 'roadbook', 'map', 'climate', 'terrain', 'journal']
+        ['overview', 'map', 'roadbook', 'climate', 'terrain', 'journal']
     # Back to Tour Planning: the viewer releases its resources, the tour is unchanged.
     page.click('#navTour')
     s = _stats(page)
@@ -256,22 +256,22 @@ def test_editions_set_the_contents(loaded):
     page.click('[data-preset=compact]')
     assert page.get_attribute('[data-preset=compact]', 'aria-checked') == 'true'
     assert page.evaluate("[...document.querySelectorAll('#tbwContents li:not(.is-off)')].map(l => l.dataset.section)") == \
-        ['overview', 'roadbook', 'map']
+        ['overview', 'map', 'roadbook']
     assert page.inner_text('#tbwPresetNote').startswith('Overview, daily stages and route map')
     # The dialog starts from the edition; its checkboxes fine-tune it ("Custom").
     page.click('#tourBookCreateBtn')
     page.wait_for_selector('.wm-tourbook-pdf-dialog:not([hidden])')
     ticked = page.evaluate("[...document.querySelectorAll('.wm-tourbook-pdf-section input:checked')].map(b => b.value)")
-    assert ticked == ['overview', 'roadbook', 'map']
+    assert ticked == ['overview', 'map', 'roadbook']
     page.click(".wm-tourbook-pdf-section input[value='climate']")
     _create_from_dialog(page)
     _wait_rendered(page)
-    assert page.evaluate("window.__WM_TOURBOOK_PDF__.current().sections") == ['overview', 'roadbook', 'map', 'climate']
+    assert page.evaluate("window.__WM_TOURBOOK_PDF__.current().sections") == ['overview', 'map', 'roadbook', 'climate']
     assert page.locator('#tbwPreset [aria-checked=true]').count() == 0
     assert page.inner_text('#tbwPresetNote').startswith('Your own selection')
     page.click('[data-preset=standard]')
     assert page.evaluate("JSON.parse(localStorage.getItem('wm_tourbook_pdf_sections_v1'))") == \
-        ['overview', 'roadbook', 'map', 'climate', 'terrain']
+        ['overview', 'map', 'roadbook', 'climate', 'terrain']
     assert loaded.errors == []
 
 

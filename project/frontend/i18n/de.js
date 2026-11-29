@@ -1011,5 +1011,22 @@ window.WM_I18N_RESOURCES["de"] = {
   "tbw.empty.noTourText": "Importiere zuerst eine GPX-Route oder öffne eine Tour in der Tourplanung.",
   "tbw.empty.back": "Zur Tourplanung",
   "tbw.notice": "Dieses TourBook wurde vor deinen letzten Änderungen an der Tour erstellt.",
-  "tbw.noticeAction": "Aktualisieren…"
+  "tbw.noticeAction": "Aktualisieren…",
+  "tbw.format": "Format",
+  "tbw.format.portrait": "Hochformat",
+  "tbw.format.landscape": "Querformat",
+  "tbw.format.ridebook": "Ride Book",
+  "tbw.formatNote.portrait": "A4 Hochformat: das redaktionelle TourBook für Druck und Tablet.",
+  "tbw.formatNote.landscape": "A4 Querformat: breitere Karten, Profile, Diagramme und Tabellen.",
+  "tbw.formatNote.ridebook": "A4 Querformat, eine Seite pro Fahrtag: Etappenkarte, Profil, Wetter und Notizen für unterwegs.",
+  "tbw.noticeFormat": "Dieses TourBook wurde als {format} erstellt. Aktualisiere es für das gewählte Format.",
+  "pdf.mapSourceTopo": "Karte: OpenTopoMap (CC-BY-SA) · Daten © OpenStreetMap-Mitwirkende, SRTM",
+  "pdf.kpi.maxElev": "Höchster Punkt",
+  "pdf.noWeather": "Keine Wetterwerte für diesen Tag.",
+  "pdf.climbFact": "Anstieg nach {km} km: {len} km, {gain} hm mit {pct} %",
+  "pdf.stageFacts": "Auf dieser Etappe",
+  "pdf.windTitle": "Wind entlang der Route",
+  "pdf.windNote": "Wirksamer Wind je Fahrtag, m/s in Fahrtrichtung",
+  "pdf.windTail": "Rückenwind",
+  "pdf.windHead": "Gegenwind"
 };

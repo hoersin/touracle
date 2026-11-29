@@ -4275,7 +4275,7 @@
       // Renders without downloading; returns the PDF as base64 plus layout facts.
       render: async (opts = {}) => {
         const cover = opts.coverId ? await _tourBookCoverMeta(opts.coverId) : null;
-        const r = await _tourBookPdfRender(opts.sections || _tourBookPdfSections(), { now: opts.now, cover });
+        const r = await _tourBookPdfRender(opts.sections || _tourBookPdfSections(), { now: opts.now, cover, format: opts.format, noMaps: opts.noMaps });
         if (!r) return null;
         const uri = r.doc.output('datauristring');
         return {
@@ -4284,8 +4284,11 @@
           days: r.model.days.map((d) => ({ number: d.number, ride: d.ride, notes: d.notes, distanceKm: d.distanceKm, gainM: d.gainM, waterKm: d.waterKm || 0 })),
           totals: r.model.totals, equalSplit: r.model.equalSplit,
           water: r.model.water.map((w) => ({ fromKm: w.fromKm, toKm: w.toKm, lengthKm: w.lengthKm })),
-          fileName: _tourBookPdfFileName(),
+          fileName: _tourBookPdfFileName(r.format),
           cover: r.cover,
+          format: r.format,
+          maps: r.maps,
+          mapPlan: r.mapPlan,
         };
       },
       open: (opts) => _tourBookOpen(opts || {}),
@@ -4293,7 +4296,7 @@
       renderCount: () => TOURBOOK_RENDER_COUNT,
       current: () => (TOURBOOK_CURRENT ? {
         fileName: TOURBOOK_CURRENT.fileName, pages: TOURBOOK_CURRENT.pages, size: TOURBOOK_CURRENT.blob.size,
-        sections: TOURBOOK_CURRENT.sections.slice(), coverId: TOURBOOK_CURRENT.coverId, isCurrent: _tourBookIsCurrent(),
+        sections: TOURBOOK_CURRENT.sections.slice(), coverId: TOURBOOK_CURRENT.coverId, isCurrent: _tourBookIsCurrent(), format: TOURBOOK_CURRENT.format,
       } : null),
     };
   } catch (_) {}
@@ -4313,6 +4316,35 @@
   // TourBook PDF (frontend/tourbook/*): section dialog, rendering, download.
   // ---------------------------------------------------------------------------
   const TOURBOOK_PDF_SECTIONS_KEY = 'wm_tourbook_pdf_sections_v1';
+  const TOURBOOK_FORMAT_KEY = 'wm_tourbook_format_v1';
+  const TOURBOOK_FORMATS = ['portrait', 'landscape', 'ridebook'];
+
+  /** Output format of the TourBook: portrait, landscape or ridebook (remembered). */
+  function _tourBookFormat() {
+    try {
+      const f = localStorage.getItem(TOURBOOK_FORMAT_KEY);
+      return TOURBOOK_FORMATS.includes(f) ? f : 'portrait';
+    } catch (_) {
+      return 'portrait';
+    }
+  }
+
+  /** Topographic map image for the PDF (backend: OpenTopoMap tiles, cached) as base64. */
+  async function _tourBookMapImage(req) {
+    try {
+      const r = await fetch('/api/map_image', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ z: req.z, x: req.x, y: req.y, w: req.w, h: req.h }),
+      });
+      if (!r.ok) return null;
+      const buf = new Uint8Array(await r.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+      return btoa(bin);
+    } catch (_) {
+      return null;
+    }
+  }
 
   function _tourBookPdfAvailable() {
     return !!(window.TouracleTourBook && typeof window.TouracleTourBook.render === 'function' && window.jspdf && window.jspdf.jsPDF);
@@ -4480,6 +4512,8 @@
         t: (key, params) => _exportT(key, params),
         locale: _exportLocale(),
         sections,
+        format: opts.format || _tourBookFormat(),
+        mapImage: opts.noMaps ? null : _tourBookMapImage,
         fonts,
         now: opts.now || null,
       });
@@ -4489,10 +4523,11 @@
     }
   }
 
-  function _tourBookPdfFileName() {
+  function _tourBookPdfFileName(format) {
     const rows = _tourPlanExportRows();
     const summary = _tourPlanExportSummary(rows);
-    return `${String(summary.title || TOUR_EXPORT_STRINGS.fallbackTitle).replace(/\s+/g, '_')}.pdf`;
+    const suffix = { landscape: '_Landscape', ridebook: '_RideBook' }[format || 'portrait'] || '';
+    return `${String(summary.title || TOUR_EXPORT_STRINGS.fallbackTitle).replace(/\s+/g, '_')}${suffix}.pdf`;
   }
 
   function _tourBookPdfEnsureDialog() {
@@ -4707,7 +4742,7 @@
   }
 
   function _tourBookIsCurrent() {
-    return !!(TOURBOOK_CURRENT && TOURBOOK_CURRENT.signature === _tourBookSignature());
+    return !!(TOURBOOK_CURRENT && TOURBOOK_CURRENT.signature === _tourBookSignature() && TOURBOOK_CURRENT.format === _tourBookFormat());
   }
 
   function _tourBookDownloadBlob(blob, fileName) {
@@ -4727,12 +4762,14 @@
     const signature = _tourBookSignature();
     const rows = _tourPlanExportRows();
     const summary = _tourPlanExportSummary(rows);
-    const result = await _tourBookPdfRender(choice.sections, { cover: choice.cover });
+    const format = _tourBookFormat();
+    const result = await _tourBookPdfRender(choice.sections, { cover: choice.cover, format });
     if (!result) return null;
     const blob = result.doc.output('blob');
     TOURBOOK_CURRENT = {
       blob,
-      fileName: _tourBookPdfFileName(),
+      format,
+      fileName: _tourBookPdfFileName(format),
       title: String(summary.title || TOUR_EXPORT_STRINGS.fallbackTitle),
       signature,
       createdAt: new Date(),
@@ -4769,9 +4806,9 @@
   // Presets: named section bundles; the checkboxes of the options dialog fine-tune them.
   const TOURBOOK_PRESET_KEY = 'wm_tourbook_preset_v1';
   const TOURBOOK_PRESETS = {
-    compact: ['overview', 'roadbook', 'map'],
-    standard: ['overview', 'roadbook', 'map', 'climate', 'terrain'],
-    travel: ['overview', 'roadbook', 'map', 'climate', 'terrain', 'journal'],
+    compact: ['overview', 'map', 'roadbook'],
+    standard: ['overview', 'map', 'roadbook', 'climate', 'terrain'],
+    travel: ['overview', 'map', 'roadbook', 'climate', 'terrain', 'journal'],
   };
 
   function _tourBookPresetOf(sections) {
@@ -4888,6 +4925,14 @@
     }
     const note = document.getElementById('tbwPresetNote');
     if (note) note.textContent = i18nT(`tbw.presetNote.${preset}`);
+    const format = _tourBookFormat();
+    for (const b of root.querySelectorAll('[data-format]')) {
+      const on = b.dataset.format === format;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+    const fnote = document.getElementById('tbwFormatNote');
+    if (fnote) fnote.textContent = i18nT(`tbw.formatNote.${format}`);
     const list = document.getElementById('tbwContents');
     if (list && window.TouracleTourBook && typeof window.TouracleTourBook.SECTIONS === 'function') {
       list.innerHTML = '';
@@ -4929,7 +4974,9 @@
     const notice = document.getElementById('tbwNotice');
     if (notice) {
       notice.hidden = !(current && !isCurrent);
-      notice.querySelector('[data-role="text"]').textContent = i18nT('tbw.notice');
+      const formatOnly = current && current.format !== _tourBookFormat() && current.signature === _tourBookSignature();
+      notice.querySelector('[data-role="text"]').textContent = formatOnly
+        ? i18nT('tbw.noticeFormat', { format: i18nT(`tbw.format.${current.format}`) }) : i18nT('tbw.notice');
       notice.querySelector('[data-role="update"]').textContent = i18nT('tbw.noticeAction');
     }
   }
@@ -5013,6 +5060,11 @@
       zone.addEventListener('click', (e) => {
         const p = e.target.closest('[data-preset]');
         if (p) _tourBookApplyPreset(p.dataset.preset);
+        const f = e.target.closest('[data-format]');
+        if (f && TOURBOOK_FORMATS.includes(f.dataset.format)) {
+          try { localStorage.setItem(TOURBOOK_FORMAT_KEY, f.dataset.format); } catch (_) {}
+          _tourBookWorkspaceRender();
+        }
       });
     }
     const create = document.getElementById('tourBookCreateBtn');

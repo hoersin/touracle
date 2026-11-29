@@ -1011,5 +1011,22 @@ window.WM_I18N_RESOURCES.en = {
   "tbw.empty.noTourText": "Import a GPX route or open a tour in Tour Planning first.",
   "tbw.empty.back": "Go to Tour Planning",
   "tbw.notice": "This TourBook was created before your latest changes to the tour.",
-  "tbw.noticeAction": "Update…"
+  "tbw.noticeAction": "Update…",
+  "tbw.format": "Format",
+  "tbw.format.portrait": "Portrait",
+  "tbw.format.landscape": "Landscape",
+  "tbw.format.ridebook": "Ride Book",
+  "tbw.formatNote.portrait": "A4 portrait: the editorial TourBook for printing and tablets.",
+  "tbw.formatNote.landscape": "A4 landscape: wider maps, profiles, charts and tables.",
+  "tbw.formatNote.ridebook": "A4 landscape, one page per riding day: stage map, profile, weather and notes for the road.",
+  "tbw.noticeFormat": "This TourBook was created as {format}. Update it to create the chosen format.",
+  "pdf.mapSourceTopo": "Map: OpenTopoMap (CC-BY-SA) · data © OpenStreetMap contributors, SRTM",
+  "pdf.kpi.maxElev": "Highest point",
+  "pdf.noWeather": "No weather values for this day.",
+  "pdf.climbFact": "Climb after {km} km: {len} km, {gain} hm at {pct} %",
+  "pdf.stageFacts": "On this stage",
+  "pdf.windTitle": "Wind along the route",
+  "pdf.windNote": "Effective wind per riding day, m/s in the direction of travel",
+  "pdf.windTail": "Tailwind",
+  "pdf.windHead": "Headwind"
 };

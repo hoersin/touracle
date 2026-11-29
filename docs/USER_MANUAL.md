@@ -36,6 +36,14 @@ In the workspace:
 - Edition: Compact (overview, daily stages, route map), Standard (+ climate report,
   terrain & difficulty) or Travel Edition (everything incl. the travel journal). The
   dialog's checkboxes fine-tune it ("Custom").
+- Format: Portrait (A4, the editorial TourBook), Landscape (A4 landscape: wider maps,
+  profiles, charts and tables) or Ride Book (A4 landscape, one page per riding day with a
+  topographic stage map, profile, weather, climbs, overnight stay and space for notes).
+  The file name says the format (…_Landscape.pdf, …_RideBook.pdf).
+- Maps: the cover shows a small route map over the photo; page 2 is a large topographic
+  route map (OpenTopoMap: relief, roads, places, water) with numbered stages, scale bar and
+  north arrow. Map tiles are downloaded once and kept; without internet a simpler map is
+  drawn.
 - Status: not created / up to date / out of date. When the tour has changed since the
   TourBook was created, the document stays visible with a notice and an Update button.
 - Document: Download PDF (the shown document) and Print (the PDF itself).

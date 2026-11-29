@@ -354,7 +354,7 @@
     const hero = style === 'hero';
     const route = model.route;
     if (!route) return null;
-    const bb = routeBBox(route);
+    const bb = opts.bbox || routeBBox(route);
     const padLon = (bb.maxLon - bb.minLon) * 0.06 + 0.05, padLat = (bb.maxLat - bb.minLat) * 0.06 + 0.04;
     const proj = projection({ minLon: bb.minLon - padLon, maxLon: bb.maxLon + padLon, minLat: bb.minLat - padLat, maxLat: bb.maxLat + padLat }, box, opts.focus);
     fillC(ctx, hero ? 'heroSea' : 'sea');
@@ -520,20 +520,30 @@
   }
 
   // ------------------------------------------------------------------ charts ---
-  /** Elevation profile. opts: stages (bool), water (bool), maxMarker (bool), compact. */
+  /** Elevation profile. opts: stages (bool), water (bool), maxMarker (bool), compact,
+   *  range ({ fromKm, toKm }: one stage, with its own scale and highest point). */
   function elevationChart(ctx, box, model, opts = {}) {
     const doc = ctx.doc;
     const el = model.elevation;
     if (!el) return false;
     const xs = el.series.x, ys = el.series.y;
-    const x0 = xs[0], x1 = xs[xs.length - 1];
-    const yMax = Math.max(100, el.max);
+    const range = opts.range || null;
+    const x0 = range ? range.fromKm : xs[0], x1 = range ? range.toKm : xs[xs.length - 1];
+    let localMax = null;
+    if (range) {
+      for (let i = 0; i < xs.length; i++) {
+        if (xs[i] < x0 || xs[i] > x1) continue;
+        if (!localMax || ys[i] > localMax.elevM) localMax = { km: xs[i], elevM: ys[i] };
+      }
+    }
+    const yMax = Math.max(100, range ? (localMax ? localMax.elevM : 100) : el.max);
     const yStep = niceStep(yMax, opts.compact ? 3 : 4);
     const top = Math.ceil((yMax * 1.04) / yStep) * yStep;
     const yTicks = [];
     for (let v = 0; v <= top + 1e-6; v += yStep) yTicks.push(v);
     const axisW = 9;
-    const plot = { x: box.x + axisW, y: box.y + (opts.stages ? 4.2 : 1), w: box.w - axisW - 1, h: box.h - (opts.stages ? 4.2 : 1) - 5.5 };
+    const headroom = opts.stages || range ? 4.2 : 1;
+    const plot = { x: box.x + axisW, y: box.y + headroom, w: box.w - axisW - 1, h: box.h - headroom - 5.5 };
     const X = (v) => plot.x + ((v - x0) / (x1 - x0 || 1)) * plot.w;
     const Y = (v) => plot.y + plot.h - (Math.max(0, v) / top) * plot.h;
     // Grid + y labels.
@@ -544,12 +554,14 @@
       L.text(ctx, ctx.fmt.int(t), plot.x - 1.4, Y(t) - 1.1, 'micro', { align: 'right' });
     }
     dash(ctx);
-    L.text(ctx, ctx.t('pdf.unit.m'), plot.x - 1.4, plot.y - 4.2 + (opts.stages ? 0 : 3.2), 'micro', { align: 'right' });
+    L.text(ctx, ctx.t('pdf.unit.m'), plot.x - 1.4, plot.y - 4.2 + (headroom > 1 ? 0 : 3.2), 'micro', { align: 'right' });
     // Water crossings.
     if (opts.water !== false) {
       for (const w of model.water || []) {
+        const a = Math.max(x0, w.fromKm), b = Math.min(x1, w.toKm);
+        if (b <= a) continue;
         fillC(ctx, 'water');
-        doc.rect(X(w.fromKm), plot.y, Math.max(0.3, X(w.toKm) - X(w.fromKm)), plot.h, 'F');
+        doc.rect(X(a), plot.y, Math.max(0.3, X(b) - X(a)), plot.h, 'F');
       }
     }
     // Area (min/max per 0.25 mm column keeps peaks).
@@ -582,7 +594,7 @@
       doc.setLineJoin('miter');
     }
     // Stage boundaries.
-    if (opts.stages) {
+    if (opts.stages && !range) {
       const rides = model.rides;
       L.setType(ctx, 'micro');
       rides.forEach((d, i) => {
@@ -609,11 +621,12 @@
     }
     L.text(ctx, ctx.t('pdf.unit.km'), plot.x + plot.w, plot.y + plot.h + 1.3, 'micro', { align: 'right', type: { weight: 'semibold' } });
     // Highest point.
-    if (opts.maxMarker && model.highest) {
-      const hx = X(model.highest.km), hy = Y(model.highest.elevM);
+    const highest = range ? localMax : model.highest;
+    if (opts.maxMarker && highest) {
+      const hx = X(highest.km), hy = Y(highest.elevM);
       fillC(ctx, 'tealDark');
       doc.circle(hx, hy, 0.75, 'F');
-      const label = `${ctx.fmt.int(model.highest.elevM)} ${ctx.t('pdf.unit.m')}`;
+      const label = `${ctx.fmt.int(highest.elevM)} ${ctx.t('pdf.unit.m')}`;
       L.setType(ctx, 'micro', { weight: 'bold' });
       const w = L.measure(ctx, label) + 2.4;
       const bx = Math.min(plot.x + plot.w - w, Math.max(plot.x, hx - w / 2));

@@ -2614,6 +2614,42 @@ def api_cover_image_meta(cid):
     return (jsonify(m), 200) if m else (jsonify({'error': 'unknown image'}), 404)
 
 
+MAP_TILE_DIR = BASE_DIR / 'cache' / 'map_tiles' / 'opentopomap'
+
+
+def _map_tiles():
+    import map_tiles  # local module; imported lazily (optional feature)
+    return map_tiles.TileStore(MAP_TILE_DIR)
+
+
+@app.route('/api/map_image', methods=['POST'])
+def api_map_image():
+    """Topographic map image (OpenTopoMap tiles, cached) for the TourBook PDF.
+
+    Body: {"z": zoom, "x": left, "y": top, "w": width, "h": height} in global Web
+    Mercator pixels at zoom z. Answers a JPEG; 400 for an invalid window, 502 when no
+    tile is available (the PDF then draws its own vector map).
+    """
+    payload = request.get_json(silent=True) or {}
+    try:
+        z, x, y = int(payload['z']), float(payload['x']), float(payload['y'])
+        w, h = int(payload['w']), int(payload['h'])
+    except Exception:
+        return jsonify({'error': 'invalid map window'}), 400
+    store = _map_tiles()
+    try:
+        data, info = store.image(z, x, y, w, h)
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
+    except Exception as exc:
+        return jsonify({'error': f'map unavailable: {exc}'}), 502
+    resp = Response(data, mimetype='image/jpeg')
+    resp.headers['X-Map-Tiles'] = str(info['tiles'])
+    resp.headers['X-Map-Missing'] = str(info['missing'])
+    resp.headers['Cache-Control'] = 'private, max-age=86400'
+    return resp
+
+
 @app.route('/api/location_label')
 def api_location_label():
     try:

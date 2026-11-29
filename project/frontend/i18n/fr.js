@@ -1011,5 +1011,22 @@ window.WM_I18N_RESOURCES["fr"] = {
   "tbw.empty.noTourText": "Importez d’abord un tracé GPX ou ouvrez un circuit dans la planification.",
   "tbw.empty.back": "Aller à la planification",
   "tbw.notice": "Ce TourBook a été créé avant vos dernières modifications du circuit.",
-  "tbw.noticeAction": "Mettre à jour…"
+  "tbw.noticeAction": "Mettre à jour…",
+  "tbw.format": "Format",
+  "tbw.format.portrait": "Portrait",
+  "tbw.format.landscape": "Paysage",
+  "tbw.format.ridebook": "Ride Book",
+  "tbw.formatNote.portrait": "A4 portrait : le TourBook éditorial pour l’impression et la tablette.",
+  "tbw.formatNote.landscape": "A4 paysage : cartes, profils, graphiques et tableaux plus larges.",
+  "tbw.formatNote.ridebook": "A4 paysage, une page par jour de vélo : carte d’étape, profil, météo et notes pour la route.",
+  "tbw.noticeFormat": "Ce TourBook a été créé en {format}. Mettez-le à jour pour le format choisi.",
+  "pdf.mapSourceTopo": "Carte : OpenTopoMap (CC-BY-SA) · données © contributeurs OpenStreetMap, SRTM",
+  "pdf.kpi.maxElev": "Point culminant",
+  "pdf.noWeather": "Pas de données météo pour ce jour.",
+  "pdf.climbFact": "Montée après {km} km : {len} km, {gain} m à {pct} %",
+  "pdf.stageFacts": "Sur cette étape",
+  "pdf.windTitle": "Vent le long du parcours",
+  "pdf.windNote": "Vent effectif par jour, m/s dans le sens de la marche",
+  "pdf.windTail": "Vent arrière",
+  "pdf.windHead": "Vent de face"
 };
