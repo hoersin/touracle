@@ -4799,8 +4799,94 @@
       title: i18nT('menu.tourbook'),
       name: current.title,
       meta: i18nT('viewer.created', { time: _tourBookCreatedLabel(current) }),
-      actions: [],
+      actions: [{ id: 'share', labelKey: 'tbw.share', titleKey: 'tbw.shareTitle', icon: 'share',
+        onClick: () => _tourBookShare(document.querySelector('.wm-docv-btn[data-act="x:share"]')) }],
     };
+  }
+
+  // ------------------------------------------------------------------ sharing ---
+  /** Share the current TourBook: the system share sheet with the PDF attached (Messages,
+   *  Mail, AirDrop …; needs localhost or HTTPS). Otherwise "Download & share": Touracle's
+   *  server on this Mac saves the PDF in ~/Downloads and shows it in Finder (Share
+   *  button there) or opens a new Mail message with it attached; or a plain download. */
+  async function _tourBookShare(anchor) {
+    const cur = TOURBOOK_CURRENT;
+    if (!cur) return;
+    try {
+      const file = new File([cur.blob], cur.fileName, { type: 'application/pdf' });
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: `TourBook – ${cur.title}`, text: i18nT('share.text', { title: cur.title }) });
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;      // the user closed the share sheet
+    }
+    _tourBookSharePopover(anchor);
+  }
+
+  function _isLocalHost() {
+    return /^(localhost|127\.|\[?::1\]?$)/.test(window.location.hostname);
+  }
+
+  function _tourBookSharePopover(anchor) {
+    const cur = TOURBOOK_CURRENT;
+    if (!cur) return;
+    let pop = document.getElementById('wmSharePop');
+    if (pop) { pop.remove(); return; }
+    const local = _isLocalHost();
+    pop = document.createElement('div');
+    pop.id = 'wmSharePop';
+    pop.className = 'wm-share-pop';
+    pop.setAttribute('role', 'menu');
+    pop.innerHTML = `
+      <div class="wm-share-title"></div>
+      ${local ? '<button type="button" role="menuitem" data-share="finder"></button><button type="button" role="menuitem" data-share="mail"></button>' : ''}
+      <button type="button" role="menuitem" data-share="download"></button>
+      <p class="wm-share-note" data-role="note"></p>`;
+    const q = (sel) => pop.querySelector(sel);
+    q('.wm-share-title').textContent = i18nT('tbw.share');
+    if (local) {
+      q('[data-share=finder]').textContent = i18nT('share.finder');
+      q('[data-share=mail]').textContent = i18nT('share.mail');
+    }
+    q('[data-share=download]').textContent = i18nT('tbw.download');
+    const note = q('[data-role=note]');
+    note.textContent = i18nT(local ? 'share.localNote' : 'share.remoteNote');
+    document.body.appendChild(pop);
+    const r = (anchor || document.getElementById('tourBookShareBtn') || document.body).getBoundingClientRect();
+    const w = pop.offsetWidth, h = pop.offsetHeight;
+    pop.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left))}px`;
+    pop.style.top = `${r.bottom + 6 + h > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6}px`;
+    const close = () => {
+      pop.remove();
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', esc, true);
+    };
+    const outside = (e) => { if (!pop.contains(e.target) && !(anchor && anchor.contains(e.target))) close(); };
+    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', esc, true);
+    pop.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-share]');
+      if (!b) return;
+      const act = b.dataset.share;
+      if (act === 'download') { _tourBookDownloadBlob(cur.blob, cur.fileName); close(); return; }
+      b.disabled = true;
+      note.textContent = i18nT('share.saving');
+      try {
+        const res = await fetch(`/api/tourbook/local_share?action=${act}&name=${encodeURIComponent(cur.fileName)}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: cur.blob,
+        });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
+        note.textContent = i18nT(act === 'mail' ? 'share.savedMail' : 'share.savedFinder', { name: j.name || cur.fileName });
+        pop.dataset.saved = j.name || '';
+      } catch (err) {
+        note.textContent = i18nT('share.failed');
+      } finally {
+        b.disabled = false;
+      }
+    });
   }
 
   // Presets: named section bundles; the checkboxes of the options dialog fine-tune them.
@@ -4962,7 +5048,7 @@
         cover.appendChild(span);
       }
     }
-    for (const id of ['tourBookPrintBtn']) {
+    for (const id of ['tourBookPrintBtn', 'tourBookShareBtn']) {
       const b = document.getElementById(id);
       if (b) b.disabled = !current || TBW.busy;
     }
@@ -5069,6 +5155,8 @@
     }
     const create = document.getElementById('tourBookCreateBtn');
     if (create) create.addEventListener('click', () => { _tourBookGenerate(); });
+    const share = document.getElementById('tourBookShareBtn');
+    if (share) share.addEventListener('click', () => _tourBookShare(share));
     const print = document.getElementById('tourBookPrintBtn');
     if (print) print.addEventListener('click', () => {
       const viewer = _tourBookViewer();
@@ -11116,6 +11204,7 @@
       const iso = SIM_VIEW.selectedIso || model.best.iso;
       const p = model.series.lucky.byIso.get(iso);
       _simApplySlot(iso, p ? p.dir : model.best.dir);
+      _setSimResultsPanel(false);            // done here; "Show results" reopens it
     });
     if (!SIM_VIEW._resizeBound) {
       SIM_VIEW._resizeBound = true;
@@ -11184,7 +11273,13 @@
       const pct = Math.max(0, Math.min(100, Math.round(100 * completed / total)));
       _setOptimizerProgress(completed, total);
       if (status === 'done') {
-        _setTourSlotStatus(i18nMsg('status.sim.simulationRunComplete'));
+        const fromCache = payload && payload.result && payload.result.cache && payload.result.cache.hit;
+        if (fromCache) {
+          const when = new Date(Number(payload.result.cache.created_at || 0) * 1000);
+          _setTourSlotStatus(i18nMsg('status.sim.fromCache', { time: when.toLocaleString(_uiLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }));
+        } else {
+          _setTourSlotStatus(i18nMsg('status.sim.simulationRunComplete'));
+        }
         _finishOptimizerProgress(true);
         _renderTourSlotOptimizerResults(payload.result || null);
         if (tourSlotOptimizeBtn) tourSlotOptimizeBtn.disabled = false;
@@ -22951,6 +23046,89 @@
     const hasResults = !!(tourSlotResults && tourSlotResults.childElementCount);
     if (showBtn) showBtn.hidden = !hasResults || !!open;
     if (panel) panel.hidden = !(open && hasResults);
+    if (panel && !panel.hidden) _simPanelApplyGeometry(panel);
+  }
+
+  // Results panel: drag by its header, resize at the lower right corner; position and
+  // size are remembered (kept inside the map area); double-click on the header resets.
+  const SIM_PANEL_GEOM_KEY = 'wm_sim_panel_geom_v1';
+
+  function _simPanelBounds(panel) {
+    const host = panel.offsetParent || panel.parentElement || document.body;
+    return { w: host.clientWidth, h: host.clientHeight };
+  }
+
+  function _simPanelSetGeometry(panel, g, persist) {
+    const b = _simPanelBounds(panel);
+    const width = Math.max(420, Math.min(b.w - 8, Number(g.width) || panel.offsetWidth));
+    const height = Math.max(240, Math.min(b.h - 8, Number(g.height) || panel.offsetHeight));
+    const left = Math.max(4, Math.min(b.w - width - 4, Number(g.left) || 0));
+    const top = Math.max(4, Math.min(b.h - Math.min(height, 60) - 4, Number(g.top) || 0));
+    Object.assign(panel.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, right: 'auto', bottom: 'auto', maxWidth: 'none' });
+    panel.classList.add('is-placed');
+    if (persist) { try { localStorage.setItem(SIM_PANEL_GEOM_KEY, JSON.stringify({ left, top, width, height })); } catch (_) {} }
+  }
+
+  function _simPanelApplyGeometry(panel) {
+    try {
+      const g = JSON.parse(localStorage.getItem(SIM_PANEL_GEOM_KEY) || 'null');
+      if (g && Number.isFinite(Number(g.width))) _simPanelSetGeometry(panel, g, false);
+    } catch (_) {}
+  }
+
+  function _simPanelReset(panel) {
+    for (const k of ['left', 'top', 'width', 'height', 'right', 'bottom', 'maxWidth']) panel.style[k] = '';
+    panel.classList.remove('is-placed');
+    try { localStorage.removeItem(SIM_PANEL_GEOM_KEY); } catch (_) {}
+  }
+
+  function _initSimPanelGeometry() {
+    const panel = document.getElementById('simResultsPanel');
+    const head = panel && panel.querySelector('.wm-float-head');
+    if (!panel || !head) return;
+    head.title = i18nT('sim.panel.moveHint');
+    window.addEventListener('wm:languagechange', () => { head.title = i18nT('sim.panel.moveHint'); });
+    head.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('button, a, input, select')) return;
+      e.preventDefault();
+      const start = { x: e.clientX, y: e.clientY, left: panel.offsetLeft, top: panel.offsetTop, width: panel.offsetWidth, height: panel.offsetHeight };
+      head.setPointerCapture(e.pointerId);
+      panel.classList.add('is-dragging');
+      const move = (ev) => _simPanelSetGeometry(panel, { ...start, left: start.left + ev.clientX - start.x, top: start.top + ev.clientY - start.y }, false);
+      const up = (ev) => {
+        head.removeEventListener('pointermove', move);
+        head.removeEventListener('pointerup', up);
+        head.removeEventListener('pointercancel', up);
+        panel.classList.remove('is-dragging');
+        _simPanelSetGeometry(panel, { left: panel.offsetLeft, top: panel.offsetTop, width: panel.offsetWidth, height: panel.offsetHeight }, true);
+      };
+      head.addEventListener('pointermove', move);
+      head.addEventListener('pointerup', up);
+      head.addEventListener('pointercancel', up);
+    });
+    head.addEventListener('dblclick', (e) => {
+      if (e.target.closest('button, a, input, select')) return;
+      _simPanelReset(panel);
+    });
+    // Size changes (corner handle, window): remember them and redraw the chart.
+    let raf = 0;
+    let last = '';
+    try {
+      new ResizeObserver(() => {
+        if (panel.hidden) return;
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(() => {
+          const sig = `${panel.offsetWidth}x${panel.offsetHeight}`;
+          if (sig === last) return;
+          last = sig;
+          // A size set by the user (corner handle) is kept, inside the map area.
+          if ((panel.style.width || panel.style.height) && !panel.classList.contains('is-dragging')) {
+            _simPanelSetGeometry(panel, { left: panel.offsetLeft, top: panel.offsetTop, width: panel.offsetWidth, height: panel.offsetHeight }, true);
+          }
+          try { if (TOUR_SLOT_LAST_RESULT) _simDrawChart(_simModel(TOUR_SLOT_LAST_RESULT)); } catch (_) {}
+        });
+      }).observe(panel);
+    } catch (_) {}
   }
 
   // Leaflet's own zoom buttons carry English titles; follow the UI language.
@@ -22969,6 +23147,7 @@
     if (simShow) simShow.addEventListener('click', () => _setSimResultsPanel(true));
     const simClose = document.getElementById('simResultsClose');
     if (simClose) simClose.addEventListener('click', () => _setSimResultsPanel(false));
+    try { _initSimPanelGeometry(); } catch (_) {}
     try { _initSidebarMenus(); } catch (_) {}
     try { _initTourTabs(); } catch (_) {}
     try { _initPreferenceGroups(); } catch (_) {}

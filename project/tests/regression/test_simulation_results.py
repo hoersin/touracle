@@ -147,6 +147,7 @@ def test_chart_selection_never_changes_the_tour_until_applied(sim):
     assert page.evaluate("document.getElementById('startDate').value") == before['start']
     n = sim._arm()
     page.click('#wmSlotApplySelected')
+    assert not page.is_visible('#simResultsPanel') and page.is_visible('#simResultsShowBtn')   # applied: the window closes
     sim.wait_weather(n)
     after = page.evaluate("({ start: document.getElementById('startDate').value, days: document.getElementById('tourDays').value })")
     assert after == {'start': third, 'days': before['days']}, after
@@ -207,3 +208,72 @@ def test_results_panel_in_all_five_languages(sim):
     page.evaluate("window.WM_I18N.setLanguage('en')")
     assert len(set(seen.values())) == 5, seen
     assert page.evaluate("[...window.WM_I18N.missing]") == []
+
+
+# ------------------------------------------------------------------ cache ---
+def test_unchanged_inputs_come_from_the_cache(sim):
+    page = sim.page
+    first = run_sim(sim)
+    assert not first.get('cache')
+    starts = []
+    page.on('response', lambda r: starts.append(r.json()) if '/api/tour_slot_optimizer/start' in r.url else None)
+    second = run_sim(sim)                                              # same inputs: answered at once
+    assert starts[-1].get('cached') is True and second['cache']['hit'] is True
+    assert {k: v for k, v in second.items() if k != 'cache'} == first
+    assert text(sim, '#tourSlotStatus').startswith('Result from the cache')
+    # Applying another start date of the same year does not invalidate it.
+    page.click(f'.wm-sim-top-row[data-iso="{first["candidates"][1]["start_date"]}"]')
+    n = sim._arm()
+    page.click('#wmSlotApplySelected')
+    sim.wait_weather(n)
+    third = run_sim(sim)
+    assert starts[-1].get('cached') is True and third['candidates'] == first['candidates']
+    # Another input (direction) is computed afresh.
+    page.select_option('#tourSlotDirectionMode', 'reverse')
+    run_sim(sim)
+    assert not starts[-1].get('cached')
+    assert sim.errors == []
+
+
+# ------------------------------------------------------------ the panel ---
+def test_results_panel_can_be_moved_resized_and_reset(sim):
+    run_sim(sim)
+    page = sim.page
+    geo = lambda: page.evaluate("(() => { const p = document.getElementById('simResultsPanel'); return { x: p.offsetLeft, y: p.offsetTop, w: p.offsetWidth, h: p.offsetHeight }; })()")
+    chart_w = lambda: page.evaluate("document.querySelector('.wm-sim-chart').getBoundingClientRect().width")
+    g0, cw0 = geo(), chart_w()
+    # Resize at the lower right corner (it spans the map width at first); the chart follows.
+    box = page.locator('#simResultsPanel').bounding_box()
+    page.mouse.move(box['x'] + box['width'] - 3, box['y'] + box['height'] - 3)
+    page.mouse.down()
+    page.mouse.move(box['x'] + box['width'] - 303, box['y'] + box['height'] - 63, steps=8)
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    g1 = geo()
+    assert g1['w'] == pytest.approx(g0['w'] - 300, abs=4) and g1['h'] == pytest.approx(g0['h'] - 60, abs=4)
+    assert chart_w() < cw0 - 200
+    # Move it by its header.
+    head = page.locator('#simResultsPanel .wm-float-head').bounding_box()
+    page.mouse.move(head['x'] + 200, head['y'] + 20)
+    page.mouse.down()
+    page.mouse.move(head['x'] + 320, head['y'] + 90, steps=6)
+    page.mouse.up()
+    g2 = geo()
+    assert g2['x'] - g1['x'] == pytest.approx(120, abs=3) and g2['y'] - g1['y'] == pytest.approx(70, abs=3)
+    assert (g2['w'], g2['h']) == (g1['w'], g1['h'])
+    assert page.evaluate("JSON.parse(localStorage.getItem('wm_sim_panel_geom_v1'))") == {'left': g2['x'], 'top': g2['y'], 'width': g2['w'], 'height': g2['h']}
+    # It stays inside the map area.
+    page.mouse.move(head['x'] + 320, head['y'] + 90)
+    page.mouse.down()
+    page.mouse.move(head['x'] + 4000, head['y'] + 4000, steps=4)
+    page.mouse.up()
+    g3 = geo()
+    host = page.evaluate("(() => { const p = document.getElementById('simResultsPanel').offsetParent; return { w: p.clientWidth, h: p.clientHeight }; })()")
+    assert g3['x'] + g3['w'] <= host['w'] and g3['y'] + 60 <= host['h']
+    # Closing and reopening keeps place and size; double-click on the header resets.
+    page.click('#simResultsClose')
+    page.click('#simResultsShowBtn')
+    assert geo() == g3
+    page.dblclick('#simResultsPanel .wm-sim-head-text')
+    assert geo() == g0 and page.evaluate("localStorage.getItem('wm_sim_panel_geom_v1')") is None
+    assert sim.errors == []

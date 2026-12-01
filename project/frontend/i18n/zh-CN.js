@@ -1028,5 +1028,18 @@ window.WM_I18N_RESOURCES["zh-CN"] = {
   "pdf.windTitle": "Wind along the route",
   "pdf.windNote": "Effective wind per riding day, m/s in the direction of travel",
   "pdf.windTail": "Tailwind",
-  "pdf.windHead": "Headwind"
+  "pdf.windHead": "Headwind",
+  "tbw.share": "分享",
+  "tbw.shareTitle": "分享行程手册（信息、邮件、AirDrop）",
+  "share.text": "我的行程手册：{title}",
+  "status.sim.fromCache": "缓存结果（输入相同，计算于 {time}）。",
+  "sim.panel.moveHint": "拖动可移动 · 右下角调整大小 · 双击恢复",
+  "share.finder": "保存并在访达中显示",
+  "share.mail": "保存并新建邮件",
+  "share.localNote": "保存到“下载”文件夹。在访达中可通过“共享”按钮用信息、邮件或 AirDrop 发送。",
+  "share.remoteNote": "在本机（localhost）打开 Touracle 时可通过访达或邮件分享。",
+  "share.saving": "正在保存 PDF…",
+  "share.savedFinder": "已另存为“{name}”到“下载”，并在访达中显示。",
+  "share.savedMail": "已另存为“{name}”到“下载”，并附加到新邮件。",
+  "share.failed": "无法保存或打开 PDF。"
 };

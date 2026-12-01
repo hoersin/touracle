@@ -1028,5 +1028,18 @@ window.WM_I18N_RESOURCES.en = {
   "pdf.windTitle": "Wind along the route",
   "pdf.windNote": "Effective wind per riding day, m/s in the direction of travel",
   "pdf.windTail": "Tailwind",
-  "pdf.windHead": "Headwind"
+  "pdf.windHead": "Headwind",
+  "tbw.share": "Share",
+  "tbw.shareTitle": "Share the TourBook (Messages, Mail, AirDrop)",
+  "share.text": "My TourBook: {title}",
+  "status.sim.fromCache": "Result from the cache (same inputs, computed {time}).",
+  "sim.panel.moveHint": "Drag to move · resize at the lower right corner · double-click to reset",
+  "share.finder": "Save & show in Finder",
+  "share.mail": "Save & new Mail message",
+  "share.localNote": "Saved in your Downloads folder. In Finder, the Share button sends it by Messages, Mail or AirDrop.",
+  "share.remoteNote": "Sharing via Finder or Mail works when Touracle is opened on this Mac (localhost).",
+  "share.saving": "Saving the PDF…",
+  "share.savedFinder": "Saved as “{name}” in Downloads and shown in Finder.",
+  "share.savedMail": "Saved as “{name}” in Downloads and attached to a new Mail message.",
+  "share.failed": "The PDF could not be saved or opened."
 };

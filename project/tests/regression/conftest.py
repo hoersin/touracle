@@ -28,6 +28,9 @@ def backend(monkeypatch, tmp_path):
         'SESSION_FILE': tmp_path / 'data' / 'session_state.json',
         'SESSION_STORE': {}, 'SESSION_STORE_LOADED': False,
         'STATS_CACHE_DIR': tmp_path / 'stats', 'DEBUG_DIR': tmp_path / 'debug',
+        # Never write into the real cache; nothing carries over between tests.
+        'SIM_CACHE_DIR': tmp_path / 'simcache', 'SHARE_DOWNLOADS_DIR': tmp_path / 'Downloads',
+        'MAP_TILE_DIR': tmp_path / 'map_tiles', 'COVER_IMAGE_DIR': tmp_path / 'covers',
     }.items():
         monkeypatch.setattr(backend_app, name, value)
 

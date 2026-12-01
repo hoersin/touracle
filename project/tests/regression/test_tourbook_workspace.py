@@ -433,3 +433,78 @@ def test_workspace_fits_smaller_windows(loaded):
         _wait_rendered(page)
         assert _stats(page)['mode'] == 'page-fit'
     assert loaded.errors == []
+
+
+# ---------------------------------------------------------------- sharing ---
+def test_share_uses_the_system_share_sheet_with_the_pdf(loaded):
+    page = loaded.page
+    _create(page)
+    page.evaluate("""() => { window.__shared = [];
+        Object.defineProperty(navigator, 'canShare', { configurable: true, value: (d) => !!(d && d.files && d.files.length) });
+        Object.defineProperty(navigator, 'share', { configurable: true, value: async (d) => {
+            window.__shared.push({ n: d.files.length, name: d.files[0].name, type: d.files[0].type, size: d.files[0].size, title: d.title }); } }); }""")
+    cur = page.evaluate("window.__WM_TOURBOOK_PDF__.current()")
+    page.click('#tourBookShareBtn')
+    page.click('.wm-docv-btn[data-act="x:share"]')                 # the same from the viewer toolbar
+    page.wait_for_function("() => window.__shared.length === 2")
+    shared = page.evaluate("window.__shared")
+    assert all(s == {'n': 1, 'name': cur['fileName'], 'type': 'application/pdf', 'size': cur['size'],
+                     'title': shared[0]['title']} for s in shared) and shared[0]['title'].startswith('TourBook')
+    assert page.locator('#wmSharePop').count() == 0                # no fallback menu
+    assert loaded.errors == []
+
+
+def _fake_open(monkeypatch, backend, tmp_path):
+    import subprocess
+    import sys
+    calls = []
+    monkeypatch.setattr(backend.module, 'SHARE_DOWNLOADS_DIR', tmp_path / 'Downloads')
+    monkeypatch.setattr(subprocess, 'run', lambda cmd, **kw: calls.append(list(cmd)))
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    return calls
+
+
+def test_share_fallback_download_and_share_on_this_mac(loaded, monkeypatch, tmp_path):
+    calls = _fake_open(monkeypatch, loaded.backend, tmp_path)
+    page = loaded.page
+    _create(page)
+    page.evaluate("() => { Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => false }); }")
+    cur = page.evaluate("window.__WM_TOURBOOK_PDF__.current()")
+    page.click('#tourBookShareBtn')
+    page.wait_for_selector('#wmSharePop')
+    assert page.evaluate("[...document.querySelectorAll('#wmSharePop [data-share]')].map(b => b.dataset.share)") == ['finder', 'mail', 'download']
+    assert 'Downloads' in page.inner_text('#wmSharePop [data-role=note]')
+    # Save & show in Finder: the PDF itself, in Downloads, revealed in Finder.
+    page.click('#wmSharePop [data-share=finder]')
+    page.wait_for_function("() => document.getElementById('wmSharePop').dataset.saved")
+    saved = tmp_path / 'Downloads' / cur['fileName']
+    assert saved.read_bytes()[:5] == b'%PDF-' and saved.stat().st_size == cur['size']
+    assert calls == [['open', '-R', str(saved)]]
+    assert page.inner_text('#wmSharePop [data-role=note]').startswith('Saved as')
+    # Save & new Mail message: a second copy (never overwritten), attached to a new message.
+    page.evaluate("document.getElementById('wmSharePop').dataset.saved = ''")
+    page.click('#wmSharePop [data-share=mail]')
+    page.wait_for_function("() => document.getElementById('wmSharePop').dataset.saved")
+    second = tmp_path / 'Downloads' / (cur['fileName'][:-4] + ' (2).pdf')
+    assert second.exists() and calls[-1] == ['open', '-a', 'Mail', str(second)]
+    # Plain download.
+    with page.expect_download(timeout=15000) as dl:
+        page.click('#wmSharePop [data-share=download]')
+    assert dl.value.suggested_filename == cur['fileName']
+    assert page.locator('#wmSharePop').count() == 0
+    assert loaded.errors == []
+
+
+def test_local_share_endpoint(backend, monkeypatch, tmp_path):
+    calls = _fake_open(monkeypatch, backend, tmp_path)
+    c = backend.app.test_client()
+    pdf = b'%PDF-1.3 test'
+    other = c.post('/api/tourbook/local_share?action=finder&name=x.pdf', data=pdf, environ_base={'REMOTE_ADDR': '192.168.178.20'})
+    assert other.status_code == 403 and calls == []                    # never from another device
+    assert c.post('/api/tourbook/local_share?action=finder&name=x.pdf', data=b'hello').status_code == 400
+    assert c.post('/api/tourbook/local_share?action=rm&name=x.pdf', data=pdf).status_code == 400
+    r = c.post('/api/tourbook/local_share?action=finder&name=../../etc/Kolding – Frederiksberg', data=pdf)
+    j = r.get_json()
+    assert r.status_code == 200 and j['name'].endswith('.pdf') and '/' not in j['name']
+    assert (tmp_path / 'Downloads' / j['name']).read_bytes() == pdf
+    assert calls == [['open', '-R', str(tmp_path / 'Downloads' / j['name'])]]

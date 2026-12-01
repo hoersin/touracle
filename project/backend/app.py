@@ -2614,6 +2614,49 @@ def api_cover_image_meta(cid):
     return (jsonify(m), 200) if m else (jsonify({'error': 'unknown image'}), 404)
 
 
+SHARE_DOWNLOADS_DIR = Path.home() / 'Downloads'
+SHARE_MAX_BYTES = 60 * 1024 * 1024
+_LOCAL_ADDRS = ('127.0.0.1', '::1', '::ffff:127.0.0.1')
+
+
+@app.route('/api/tourbook/local_share', methods=['POST'])
+def api_tourbook_local_share():
+    """Download & share on this Mac: save the TourBook PDF in ~/Downloads (never
+    overwriting a file) and hand it to macOS: ?action=finder (show it in Finder, whose
+    Share button offers Messages, Mail, AirDrop) or ?action=mail (new Mail message with
+    the PDF attached). Only for requests from this computer itself."""
+    import subprocess
+    import sys as _sys
+    if (request.remote_addr or '') not in _LOCAL_ADDRS:
+        return jsonify({'error': 'only available on this computer'}), 403
+    if _sys.platform != 'darwin':
+        return jsonify({'error': 'only available on macOS'}), 501
+    action = str(request.args.get('action') or '')
+    if action not in ('finder', 'mail'):
+        return jsonify({'error': 'unknown action'}), 400
+    data = request.get_data(cache=False) or b''
+    if not data.startswith(b'%PDF-'):
+        return jsonify({'error': 'not a PDF'}), 400
+    if len(data) > SHARE_MAX_BYTES:
+        return jsonify({'error': 'too large'}), 413
+    name = re.sub(r'[^\w.\-–]+', '_', str(request.args.get('name') or 'TourBook.pdf')).strip('._')[:120] or 'TourBook'
+    if not name.lower().endswith('.pdf'):
+        name += '.pdf'
+    SHARE_DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    path = SHARE_DOWNLOADS_DIR / name
+    n = 2
+    while path.exists():
+        path = SHARE_DOWNLOADS_DIR / f"{name[:-4]} ({n}).pdf"
+        n += 1
+    path.write_bytes(data)
+    cmd = ['open', '-R', str(path)] if action == 'finder' else ['open', '-a', 'Mail', str(path)]
+    try:
+        subprocess.run(cmd, check=False, timeout=20)
+    except Exception as exc:
+        return jsonify({'error': f'could not open: {exc}', 'path': str(path), 'name': path.name}), 500
+    return jsonify({'path': str(path), 'name': path.name, 'action': action})
+
+
 MAP_TILE_DIR = BASE_DIR / 'cache' / 'map_tiles' / 'opentopomap'
 
 
@@ -4235,8 +4278,70 @@ def _slot_start_count(anchor_year: int, step_days: int) -> int:
         return 53 if int(step_days or 7) >= 7 else 366
 
 
+SIM_CACHE_DIR = BASE_DIR / 'cache' / 'simulations'
+SIM_CACHE_TTL_S = 30 * 86400
+SIM_CACHE_VERSION = 1
+_SIM_FILE_HASHES: Dict[str, tuple] = {}
+
+
+def _sim_file_hash(path: str) -> str:
+    """Content hash of the route file (cached by path, size and mtime)."""
+    import hashlib
+    st = os.stat(path)
+    sig = (st.st_size, st.st_mtime_ns)
+    hit = _SIM_FILE_HASHES.get(path)
+    if hit and hit[0] == sig:
+        return hit[1]
+    h = hashlib.sha1()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    _SIM_FILE_HASHES[path] = (sig, h.hexdigest())
+    return h.hexdigest()
+
+
+def _sim_cache_key(meta: Dict[str, Any]) -> Optional[str]:
+    """Everything the simulation result depends on. Not the exact start date: the run
+    evaluates every start date of the anchor year, so another date in the same year gives
+    the same result."""
+    import hashlib
+    try:
+        parts = {k: v for k, v in meta.items() if k != 'gpx_path'}
+        parts['gpx_sha1'] = _sim_file_hash(str(meta['gpx_path']))
+        parts['boundaries_km'] = [round(float(v), 3) for v in meta.get('boundaries_km') or []]
+        parts['v'] = SIM_CACHE_VERSION
+        return hashlib.sha1(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:24]
+    except Exception:
+        return None
+
+
+def _sim_cache_get(key: Optional[str]) -> Optional[Dict[str, Any]]:
+    if not key:
+        return None
+    path = SIM_CACHE_DIR / f'{key}.json'
+    try:
+        if time.time() - path.stat().st_mtime > SIM_CACHE_TTL_S:
+            return None
+        return json.loads(path.read_text(encoding='utf-8'))
+    except Exception:
+        return None
+
+
+def _sim_cache_put(key: Optional[str], result: Any) -> None:
+    if not key or not isinstance(result, dict):
+        return
+    try:
+        SIM_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = SIM_CACHE_DIR / f'{key}.{threading.get_ident()}.part'
+        tmp.write_text(json.dumps({'created_at': time.time(), 'result': result}, default=str), encoding='utf-8')
+        tmp.replace(SIM_CACHE_DIR / f'{key}.json')
+    except Exception:
+        pass
+
+
 def _run_tour_slot_optimizer_job(
     *,
+    cache_key: Optional[str] = None,
     job_id: str,
     session_id: Optional[str],
     route_data: Dict[str, Any],
@@ -4289,6 +4394,7 @@ def _run_tour_slot_optimizer_job(
             progress_cb=lambda: progress_tick(job_id, 1, session_id=session_id),
         )
         progress_done(job_id, session_id=session_id)
+        _sim_cache_put(cache_key, result)
         _merge_tour_slot_job(job_id, session_id, {
             'status': 'done',
             'finished_at': time.time(),
@@ -5273,32 +5379,47 @@ def api_tour_slot_optimizer_start():
 
         job_id = uuid.uuid4().hex
         progress_init(job_id, progress_total, session_id=str(session_id) if session_id else None)
+        meta = {
+            'gpx_path': str(gpx_path),
+            'total_days': int(total_days),
+            'rest_day_indexes': list(rest_day_indexes),
+            'boundaries_km': list(boundaries_km),
+            'years_selected': list(years_selected),
+            'anchor_year': int(anchor_year),
+            'direction_mode': direction_mode,
+            'objective_mode': objective_mode,
+            'slot_granularity': slot_granularity,
+            'slot_step_days': int(slot_step_days),
+            'lucky_thresholds': dict(lucky_thresholds),
+            'top_n': int(top_n),
+        }
+        # Same inputs as an earlier run (e.g. only the start date moved within the year):
+        # answer from the cache at once, unless the client asks for a fresh run.
+        cache_key = _sim_cache_key(meta)
+        cached = None if bool(payload.get('force')) else _sim_cache_get(cache_key)
+        if cached is not None:
+            progress_done(job_id, session_id=str(session_id) if session_id else None)
+            result = dict(cached.get('result') or {})
+            result['cache'] = {'hit': True, 'created_at': cached.get('created_at')}
+            _set_tour_slot_job(job_id, str(session_id) if session_id else None, {
+                'job_id': job_id, 'status': 'done', 'created_at': time.time(), 'finished_at': time.time(),
+                'result': result, 'error': None, 'meta': meta,
+            })
+            return jsonify({'job_id': job_id, 'status': 'done', 'progress_total': progress_total, 'cached': True})
         _set_tour_slot_job(job_id, str(session_id) if session_id else None, {
             'job_id': job_id,
             'status': 'queued',
             'created_at': time.time(),
             'result': None,
             'error': None,
-            'meta': {
-                'gpx_path': str(gpx_path),
-                'total_days': int(total_days),
-                'rest_day_indexes': list(rest_day_indexes),
-                'boundaries_km': list(boundaries_km),
-                'years_selected': list(years_selected),
-                'anchor_year': int(anchor_year),
-                'direction_mode': direction_mode,
-                'objective_mode': objective_mode,
-                'slot_granularity': slot_granularity,
-                'slot_step_days': int(slot_step_days),
-                'lucky_thresholds': dict(lucky_thresholds),
-                'top_n': int(top_n),
-            },
+            'meta': meta,
         })
 
         worker = threading.Thread(
             target=_run_tour_slot_optimizer_job,
             kwargs={
                 'job_id': job_id,
+                'cache_key': cache_key,
                 'session_id': str(session_id) if session_id else None,
                 'route_data': route_data,
                 'total_days': int(total_days),
