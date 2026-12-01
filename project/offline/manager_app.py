@@ -1175,9 +1175,12 @@ def api_region_start(slug: str):
     cmd = [sys.executable, str(REGION_JOB_SCRIPT), "--region", slug, "--years", ",".join(str(y) for y in years),
            "--budget-per-minute", str(max(1.0, _safe_float(payload.get("budget_per_minute"), 20.0))),
            "--budget-per-hour", str(max(1, _safe_int(payload.get("budget_per_hour"), 900))),
-           "--budget-per-day", str(max(1, _safe_int(payload.get("budget_per_day"), 4000))),
+           "--budget-per-day", str(max(1, _safe_int(payload.get("budget_per_day"), 100000))),
            "--calls-per-hour", str(max(1.0, _safe_float(payload.get("calls_per_hour"), 4500.0))),
-           "--calls-per-day", str(max(1.0, _safe_float(payload.get("calls_per_day"), 9000.0)))]
+           # Region jobs (user decision 2026-11-29): no daily cap, only Open-Meteo's minute /
+           # hour limits and 429 cooldowns; other jobs do not slow the region down.
+           "--calls-per-day", str(max(0.0, _safe_float(payload.get("calls_per_day"), 0.0))),
+           "--budget-scope", "own" if str(payload.get("budget_scope") or "own") == "own" else "all"]
     if _safe_int(payload.get("max_tiles"), 0) > 0:
         cmd += ["--max-tiles", str(_safe_int(payload.get("max_tiles"), 0))]
     if bool(payload.get("retry_errors")):

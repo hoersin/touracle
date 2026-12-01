@@ -83,6 +83,10 @@ class Budget:
     calls_per_hour: float = 2000.0
     calls_per_day: float = 4000.0
     max_in_flight: int = 1
+    # "all": the windows count every job's requests (shared free tier). "own": only this
+    # job's requests count (other jobs and live lookups do not slow it down; Open-Meteo's
+    # own limits still apply through 429 cooldowns, which are shared).
+    scope: str = "all"
     timeout_s: float = 120.0
     max_transient_attempts: int = 8
 
@@ -171,31 +175,33 @@ class Ledger:
                 c.execute("ROLLBACK")
                 return None, cooldown_until - now
             spacing = budget.min_spacing_s / max(0.05, rate_factor)
-            last = c.execute("SELECT MAX(ts) FROM requests").fetchone()[0]
+            own = budget.scope == "own"
+            jf, jp = (" AND job = ?", (job,)) if own else ("", ())
+            last = c.execute("SELECT MAX(ts) FROM requests WHERE 1=1" + jf, jp).fetchone()[0]
             if last is not None and now - float(last) < spacing:
                 c.execute("ROLLBACK")
                 return None, spacing - (now - float(last))
             waits = []
             for window, limit in ((60.0, budget.per_minute * rate_factor), (3600.0, budget.per_hour * rate_factor),
                                   (86400.0, float(budget.per_day))):
-                n = c.execute("SELECT COUNT(*) FROM requests WHERE ts > ?", (now - window,)).fetchone()[0]
+                n = c.execute("SELECT COUNT(*) FROM requests WHERE ts > ?" + jf, (now - window, *jp)).fetchone()[0]
                 if n >= max(1.0, limit):
                     # Wait until enough of the window's oldest requests have expired.
                     k = int(n - max(1.0, limit))
-                    oldest = c.execute("SELECT ts FROM requests WHERE ts > ? ORDER BY ts LIMIT 1 OFFSET ?",
-                                       (now - window, k)).fetchone()
+                    oldest = c.execute("SELECT ts FROM requests WHERE ts > ?" + jf + " ORDER BY ts LIMIT 1 OFFSET ?",
+                                       (now - window, *jp, k)).fetchone()
                     waits.append((float(oldest[0]) + window - now + 0.5) if oldest else window)
             for window, limit in ((60.0, budget.calls_per_minute * rate_factor),
                                   (3600.0, budget.calls_per_hour * rate_factor),
                                   (86400.0, float(budget.calls_per_day))):
                 limit = max(float(weight), float(limit))  # a single request always fits an empty window
-                used = float(c.execute("SELECT TOTAL(weight) FROM requests WHERE ts > ?", (now - window,)).fetchone()[0])
+                used = float(c.execute("SELECT TOTAL(weight) FROM requests WHERE ts > ?" + jf, (now - window, *jp)).fetchone()[0])
                 if used + weight > limit:
                     # Wait until enough weight of the window's oldest requests has expired.
                     need = used + weight - limit
                     acc = 0.0
                     until = now + window
-                    for ts, w in c.execute("SELECT ts, weight FROM requests WHERE ts > ? ORDER BY ts", (now - window,)):
+                    for ts, w in c.execute("SELECT ts, weight FROM requests WHERE ts > ?" + jf + " ORDER BY ts", (now - window, *jp)):
                         acc += float(w)
                         if acc >= need:
                             until = float(ts) + window
@@ -454,7 +460,9 @@ class Scheduler:
         while self._now() < end:
             if self.should_abort():
                 raise Aborted("stop requested")
-            self._sleep(min(5.0, end - self._now()))
+            # The clock moves on between the loop check and here (should_abort, logging):
+            # never pass a negative length -- time.sleep raises and the job died on it.
+            self._sleep(max(0.0, min(5.0, end - self._now())))
 
     def status(self) -> Dict[str, Any]:
         return {

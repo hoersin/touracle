@@ -457,7 +457,7 @@
           <div class="meta-grid">
             ${years}
             <div class="meta-box"><div class="k">Session rate</div><div class="v">${fmtNumber(ses.tiles_per_minute || 0)} tiles/min · ${fmtNumber(ses.requests_per_minute || 0)} req/min</div></div>
-            <div class="meta-box"><div class="k">ETA (daily call budget)</div><div class="v">${est.eta_days != null ? `${fmtNumber(est.eta_days)} days · ${fmtNumber(est.tiles_per_day)} tiles/day` : '–'}</div></div>
+            <div class="meta-box"><div class="k">${est.basis === 'measured' ? 'ETA (measured daily limit)' : 'ETA (daily call budget)'}</div><div class="v">${est.eta_days != null ? `${fmtNumber(est.eta_days)} days · ${fmtNumber(est.tiles_per_day)} tiles/day` : '–'}</div>${est.basis === 'measured' ? `<div class="k">Open-Meteo blocks after ~${fmtNumber(est.calls_per_day_effective)} calls/day (mean of ${fmtNumber(est.measured_days)} blocked day${est.measured_days === 1 ? '' : 's'})</div>` : ''}</div>
             <div class="meta-box"><div class="k">Requests (all jobs)</div><div class="v">${fmtNumber(counts.last_minute || 0)}/min · ${fmtNumber(counts.last_hour || 0)}/h · ${fmtNumber(counts.last_day || 0)}/day</div></div>
             <div class="meta-box"><div class="k">Weighted calls (all jobs)</div><div class="v">${fmtNumber(Math.round(calls.last_hour || 0))}/h · ${fmtNumber(Math.round(calls.last_day || 0))}/day of ${fmtNumber(est.calls_per_day_budget || 0)}</div></div>
             <div class="meta-box"><div class="k">429 · retries</div><div class="v">${fmtNumber(req.http_429 || 0)} · ${fmtNumber(req.retries || 0)}</div></div>

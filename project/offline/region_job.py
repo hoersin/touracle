@@ -339,8 +339,8 @@ class RegionJob:
 
         budget = S.Budget(per_minute=float(self.args.budget_per_minute), per_hour=int(self.args.budget_per_hour),
                           per_day=int(self.args.budget_per_day), calls_per_minute=float(self.args.calls_per_minute),
-                          calls_per_hour=float(self.args.calls_per_hour), calls_per_day=float(self.args.calls_per_day),
-                          max_in_flight=int(self.args.max_in_flight))
+                          calls_per_hour=float(self.args.calls_per_hour), calls_per_day=self._calls_per_day(),
+                          max_in_flight=int(self.args.max_in_flight), scope=str(self.args.budget_scope))
         sched = S.Scheduler(budget, S.Ledger(Path(self.args.ledger)), job=self.state_path.stem, log=self.log,
                             session=self._session, sleep=self._sleep, should_abort=self._tick,
                             api_key=os.environ.get("OPEN_METEO_API_KEY") or None)
@@ -449,15 +449,57 @@ class RegionJob:
                 pass
         return 0
 
-    def _budget_estimate(self, remaining_pairs: int) -> Dict[str, Any]:
-        """Remaining duration if the daily weighted-call budget is the limit (it usually is)."""
+    def _calls_per_day(self) -> float:
+        """Daily weighted-call cap; 0 or less means none (the hourly cap then limits)."""
+        v = float(self.args.calls_per_day)
+        return v if v > 0 else 1e12
+
+    def _measured_daily_calls(self, now: Optional[float] = None) -> Optional[Dict[str, Any]]:
+        """Open-Meteo's real daily limit as it applies to this job: the weighted calls the
+        job got per UTC day on completed days that ended in a block (a 429 that day). The
+        provider blocks well above its documented free limit, at a varying point."""
+        try:
+            c = sqlite3.connect(f"file:{Path(self.args.ledger)}?mode=ro", uri=True)
+            try:
+                rows = c.execute("SELECT ts, weight, status FROM requests WHERE job = ?", (self.state_path.stem,)).fetchall()
+            finally:
+                c.close()
+        except Exception:
+            return None
+        today = _dt.datetime.fromtimestamp(now if now is not None else time.time(), _dt.timezone.utc).date()
+        days: Dict[Any, List[Any]] = {}
+        for ts, w, st in rows:
+            d = _dt.datetime.fromtimestamp(float(ts), _dt.timezone.utc).date()
+            if d >= today:
+                continue  # the current day is not complete yet
+            e = days.setdefault(d, [0.0, False])
+            if st == 429:
+                e[1] = True
+            else:
+                e[0] += float(w or 0.0)
+        blocked = sorted(d for d, e in days.items() if e[1])
+        if not blocked:
+            return None
+        calls = [days[d][0] for d in blocked]
+        return {"calls_per_day": sum(calls) / len(calls), "days": len(blocked), "last_day": blocked[-1].isoformat()}
+
+    def _budget_estimate(self, remaining_pairs: int, now: Optional[float] = None) -> Dict[str, Any]:
+        """Remaining duration at the binding limit: Open-Meteo's measured daily block when
+        there is one, otherwise our own caps (daily cap, or the hourly cap x 24)."""
         n_years = max(1, len(self.years))
         days_span = sum(366 if y % 4 == 0 else 365 for y in self.years)
         calls_per_tile = 2 * max(1.0, days_span / 14.0)  # one daily + one hourly request (1 location, < 10 variables)
         tiles = math.ceil(remaining_pairs / n_years)
-        per_day = float(self.args.calls_per_day)
+        configured = min(self._calls_per_day(), float(self.args.calls_per_hour) * 24.0)
+        measured = self._measured_daily_calls(now)
+        per_day = configured
+        basis = "configured"
+        if measured and 0 < measured["calls_per_day"] < configured:
+            per_day, basis = float(measured["calls_per_day"]), "measured"
         return {"calls_per_tile": round(calls_per_tile, 1), "remaining_tiles": tiles,
-                "remaining_calls": round(tiles * calls_per_tile), "calls_per_day_budget": per_day,
+                "remaining_calls": round(tiles * calls_per_tile), "calls_per_day_budget": configured,
+                "calls_per_day_effective": round(per_day), "basis": basis,
+                "measured_days": measured["days"] if measured else 0,
                 "tiles_per_day": round(per_day / calls_per_tile, 1),
                 "eta_days": round(tiles * calls_per_tile / per_day, 1) if per_day > 0 else None}
 
@@ -550,7 +592,9 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     p.add_argument("--budget-per-day", type=int, default=4000)
     p.add_argument("--calls-per-minute", type=float, default=240.0, help="Weighted Open-Meteo calls per minute")
     p.add_argument("--calls-per-hour", type=float, default=4500.0, help="Weighted Open-Meteo calls per hour")
-    p.add_argument("--calls-per-day", type=float, default=9000.0, help="Weighted Open-Meteo calls per day")
+    p.add_argument("--calls-per-day", type=float, default=9000.0, help="Weighted Open-Meteo calls per day (0 = no daily cap)")
+    p.add_argument("--budget-scope", choices=("all", "own"), default="all",
+                   help="all: windows count every job's requests; own: only this job's (others do not slow it down)")
     p.add_argument("--max-in-flight", type=int, default=1)
     p.add_argument("--batch-tiles", type=int, default=25)
     p.add_argument("--batch-seconds", type=float, default=300.0)

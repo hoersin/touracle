@@ -517,9 +517,60 @@ def test_manager_region_endpoints_start_detached_and_stop_gracefully(tmp_path, m
     cmd, kw = started[0]
     assert cmd[1].endswith('region_job.py') and '--region' in cmd and 'africa' in cmd
     assert cmd[cmd.index('--budget-per-minute') + 1] == '15.0' and cmd[cmd.index('--years') + 1] == '2023,2024,2025'
-    assert cmd[cmd.index('--calls-per-day') + 1] == '9000.0'                         # 90% of the free daily limit
+    # User decision 2026-11-29: region jobs have no daily cap (hourly cap + 429 cooldowns) and
+    # are not slowed down by other jobs' requests.
+    assert cmd[cmd.index('--calls-per-day') + 1] == '0.0' and cmd[cmd.index('--calls-per-hour') + 1] == '4500.0'
+    assert cmd[cmd.index('--budget-scope') + 1] == 'own'
     assert kw.get('start_new_session') is True                                     # survives the manager/browser
     r = client.post('/api/regions/africa/stop')
     assert r.status_code == 200
     assert (tmp_path / 'cache' / 'offline_jobs' / 'africa-2023-2025.stop').exists()
     assert client.post('/api/regions/nowhere/start').status_code == 404
+
+
+def test_eta_uses_open_meteos_measured_daily_block(years_env):
+    """Open-Meteo blocks well above its documented free limit at a varying point; the ETA
+    must use the job's calls on completed blocked days, not our own (much higher) caps."""
+    env = years_env
+    job = RJ.RegionJob(_args(env, '--calls-per-day', '0', '--calls-per-hour', '4500'), sleep=lambda s: None)
+    est = job._budget_estimate(300)
+    assert est['basis'] == 'configured' and est['calls_per_day_effective'] == 108000
+
+    S.Ledger(env.dir / 'ledger.sqlite')                                             # schema
+    day = lambda d, h: dt.datetime(2026, 11, d, h, tzinfo=dt.timezone.utc).timestamp()
+    rows = ([(day(28, 10), 'job', 200, 30000.0)]                                    # no block that day: ignored
+            + [(day(29, 9), 'job', 200, 40000.0), (day(29, 20), 'job', 429, 0.0)]
+            + [(day(30, 9), 'job', 200, 60000.0), (day(30, 21), 'job', 429, 0.0)]
+            + [(day(30, 10), 'other', 200, 99999.0), (day(30, 22), 'other', 429, 0.0)]  # other job
+            + [(day(30, 23) + 7200, 'job', 200, 5000.0), (day(30, 23) + 7300, 'job', 429, 0.0)])  # today: incomplete
+    with sqlite3.connect(env.dir / 'ledger.sqlite') as c:
+        c.executemany('INSERT INTO requests (ts, job, status, weight) VALUES (?, ?, ?, ?)', rows)
+    now = day(30, 23) + 3 * 3600                                                    # 2026-12-01 02:00 UTC
+    m = job._measured_daily_calls(now)
+    assert m == {'calls_per_day': 50000.0, 'days': 2, 'last_day': '2026-11-30'}
+    est = job._budget_estimate(300, now)                                            # 100 tiles x 3 years
+    assert est['basis'] == 'measured' and est['calls_per_day_effective'] == 50000 and est['measured_days'] == 2
+    assert est['eta_days'] == pytest.approx(100 * est['calls_per_tile'] / 50000, abs=0.05)
+
+    # A measured value above our own caps does not raise the estimate.
+    capped = RJ.RegionJob(_args(env, '--calls-per-day', '20000'), sleep=lambda s: None)._budget_estimate(300, now)
+    assert capped['basis'] == 'configured' and capped['calls_per_day_effective'] == 20000
+
+
+def test_retry_wait_never_sleeps_a_negative_length(tmp_path):
+    """Regression: the deadline passed while should_abort ran, the slice became negative and
+    time.sleep raised ValueError, killing the region job in the middle of the night."""
+    sch, clock = scheduler(tmp_path)
+
+    def slow_abort_check():
+        clock.t += 3.0                                                             # time passes during the check
+        return False
+
+    def strict_sleep(s):
+        if s < 0:
+            raise ValueError('sleep length must be non-negative')
+        clock.sleep(s)
+
+    sch.should_abort, sch._sleep = slow_abort_check, strict_sleep
+    sch._retry_sleep(2.0, 'network error: read timed out')                         # check ends at 3 s > 2 s deadline
+    assert all(s >= 0 for s in clock.sleeps)
