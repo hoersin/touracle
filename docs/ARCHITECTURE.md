@@ -1,4 +1,6 @@
-# Architecture
+# Architecture — Touracle 2.0
+
+*Last updated: 2026-12-05. Feature status with evidence: `docs/BESTANDSAUFNAHME.md`.*
 
 ## High-level components
 Touracle is a classic single-repo “static frontend + Flask backend” app.
@@ -6,21 +8,26 @@ Touracle is a classic single-repo “static frontend + Flask backend” app.
 ### Frontend (browser)
 Location: `project/frontend/`
 - `index.html`: application shell, layout, CSS; exposes all sidebar controls
-- `map.js`: Leaflet map logic, UI state, route/profile rendering, all tour workflows (v151+)
+- `map.js`: Leaflet map logic, UI state, route/profile rendering, Explore, all tour workflows and the TourBook controller (loaded with the version from `/api/frontend_version` as cache buster)
 - `profile.js` / `profile_hover_utils.js` / `profile_zoom.js`: elevation profile canvas and interactions
 - `sidebar.js`: sidebar collapse/resize, preference bindings
+- `i18n/`: UI texts in en, de, fr, es, zh-CN (`i18n.js` switches language, `#uiLanguage`)
+- `config/basemaps.js`: basemap catalogue (OSM Standard, CARTO Positron, OpenTopoMap, CyclOSM)
+- `diagnostics.js`: diagnostics console and performance timing (Developer Tools)
 - `temperature_scale.js`: colour-scale definitions
 - `tourbook/`: the TourBook PDF generator (see *TourBook PDF* below)
 - `viewer/`: the integrated document viewer (see *TourBook viewer* below); PDF.js in `vendor/pdfjs/`
 
 Core frontend responsibilities:
-- render base maps (Leaflet; switches to Carto Light in Climatic Map mode)
+- render base maps (Leaflet; one user-selectable basemap for all modes, default OpenTopoMap)
 - render route geometry and weather overlays/glyphs
 - render **Tour day cards** on the map (one per day, perpendicular to route, re-rendered on `zoomend`) and on the profile strip
 - render the editable **roadbook panel** (ride days, rest days, insert zones, stage-boundary drag handles)
-- render coastline/land masks for the Climatic Map (Natural Earth GeoJSON; zoom-dependent resolution)
-- manage the **Tour Project** lifecycle: `createTourPlan`, `serializeTourPlan`, `deserializeTourPlan`, open/save `.tour` files, `TourPlanStorageService` (localStorage), autosave
-- orchestrate the **Simulation Run** wizard: collect payload, POST to `/api/tour_slot_optimizer/start`, poll result, render penalty-curve SVGs, apply selected slot
+- render the Explore climate overlays (temperature, precipitation, wind), wind flow lines and wind roses, and coastline/land masks (Natural Earth GeoJSON; zoom-dependent resolution)
+- render the Explore climate profile panel for a clicked place (`/api/explore/climate_profile`)
+- run the overnight planner UI (OSM accommodation search, user-owned overnight stops)
+- manage the **Tour Project** lifecycle: `createTourPlan`, `serializeTourPlan`, `deserializeTourPlan`, open/save `.tour` files (File System Access API), one TourBook plan per tour in localStorage (`wm_tour_plan_store_v1`), autosave (1.8 s debounce)
+- orchestrate the **Simulation**: collect payload, POST to `/api/tour_slot_optimizer/start`, poll `/api/tour_slot_optimizer/result/<job_id>`, render the results window (reliability, best period, year chart), apply the selected departure date
 - manage `TOUR_PLAN` (central roadbook + settings object) and `WEATHER_CONTEXT` (mode, year, forecast date)
 - manage user preferences in local storage (`touracle_settings`)
 - fetch data from backend endpoints (including SSE streaming)
@@ -54,10 +61,18 @@ Key backend modules:
 | `offline_weather_store.py` | SQLite tile DB reader; spatial lat/lon → tile lookup |
 | `tour_slot_optimizer.py` | Candidate sweep, scoring model, ranked result serialiser |
 | `stations.py` | Weather station index; reverse-geocoding fallback |
-| `glyph.py` / `glyph_geometry.py` / `glyph_wind.py` | SVG glyph generation |
+| `glyph_geometry.py` / `glyph_wind.py` | Glyph generation (`glyph.py` is no longer imported) |
+| `period_arrays.py` / `wind_modes.py` | Per-period arrays and wind-rose accumulation for Explore |
+| `overnight_planner.py` | Accommodation discovery via OpenStreetMap Overpass (`/api/overnight/discover`) |
+| `stage_naming.py` | Automatic stage names (`/api/stage_names`) |
+| `route_gradient.py` | Gradient data for route colouring and analysis |
+| `map_tiles.py` | OpenTopoMap tiles for TourBook maps (`/api/map_image`) |
+| `cover_images.py` | TourBook cover photo search and cache (`/api/cover_images/*`) |
 
 ### Offline tile store
 Builder: `project/offline/build_offline_tiles_openmeteo.py`
+Region jobs and budget: `project/offline/region_job.py`, `openmeteo_scheduler.py`
+Offline Tile Manager (web UI, port 5003): `project/offline/manager_app.py`
 Reader: `project/backend/offline_weather_store.py`
 
 This provides a precomputed, restart-safe SQLite dataset so the Climatic Map can query climatology for many map points quickly without doing live API calls.
@@ -72,20 +87,21 @@ This provides a precomputed, restart-safe SQLite dataset so the Climatic Map can
 5. Backend returns results to frontend via SSE (`/api/map_stream`)
 6. Frontend renders map + profile; day cards placed at each day's midpoint perpendicular to the route, re-rendered on zoom
 
-### Simulation Run (Tour Slot Optimizer)
-1. Frontend collects TourBook shape (ride/rest day sequence, boundaries, direction mode, horizon years)
+### Simulation (Tour Slot Optimizer)
+1. Frontend collects TourBook shape (ride/rest day sequence, boundaries, direction `forward`/`reverse`, step daily/weekly, reference years from the Weather tab; the backend also supports `auto_compare`, which the UI does not offer)
 2. `POST /api/tour_slot_optimizer/start` → returns `job_id`
 3. Backend (`tour_slot_optimizer.py`) sweeps ~52 week-aligned start dates; scores each using historical weather from offline tiles or API; evaluates configured direction modes
 4. Frontend polls `GET /api/tour_slot_optimizer/result/<job_id>` until done
-5. Results returned as ranked candidate list with penalty curves; frontend renders SVG curves and "Apply Selected Slot" action
-6. Applying a slot updates `WEATHER_CONTEXT.forecastStartDate` and direction flag, then re-runs the weather map stream
+5. Results returned as ranked candidate list; frontend renders the results window with the year chart and "Apply selected departure date"
+6. Applying a date updates the start date (and direction), then re-runs the weather map stream
 
-### Climatic map (tile grid)
-1. Frontend chooses layer + year + calendar day
-2. Frontend requests `GET /api/strategic_grid?date=MM-DD&year=YYYY&lat_min=...&lat_max=...&lon_min=...&lon_max=...`
-3. Backend loads the offline DB for the selected year (if present)
+### Explore (tile grid)
+1. Frontend chooses overlay + period (year / quarter / month) + reference years
+2. Frontend requests `GET /api/strategic_grid?year=YYYY&years=...&timescale=year|quarter|month&date=MM-DD&lat_min=...&lat_max=...&lon_min=...&lon_max=...`
+3. Backend loads the offline DBs for the selected years (if present) and aggregates them
 4. Backend returns tile centers + climatology stats for the viewport
 5. Frontend interpolates/visualizes the layer in the map view
+6. A click requests `GET /api/explore/climate_profile?lat=..&lon=..&years=..` (monthly values and wind roses, bilinearly interpolated)
 
 ### TourBook PDF
 The PDF is generated in the browser from the one TourBook of the tour (no second data model,
@@ -205,13 +221,14 @@ first use with a dynamic `import()`, one shared worker; no CDN at runtime).
 - Texts: i18n keys `viewer.*` (en, de, fr, es, zh-CN).
 
 ## Caching and persistence
-- Uploaded GPX files: `project/data/uploaded_*.gpx`
-- Session state: `project/data/session_state.json`
+- Uploaded GPX files: `project/data/sessions/<session>/uploads/` (older `project/data/uploaded_*.gpx` are still read)
+- Session state: `project/data/session_state.json` (all sessions in one file)
 - Debug artifacts: `project/debug_output/`
 - Stats caches (online requests / derived stats): `project/cache/stats/` (backend-managed)
-- Offline tile DBs: `project/cache/offline_weather_*.sqlite`
-- TourPlans (multiple named plans): browser `localStorage['touracle_tour_plans_*']`
-- Tour Project files (`.tour`): user filesystem; embedded GPX + all TourPlans + active plan ID
+- Offline tile DBs: `project/cache/offline_weather_*.sqlite` (local only, not in Git); Open-Meteo request ledger `project/cache/openmeteo_request_ledger.sqlite`
+- TourBook map tiles and cover photos: `project/cache/map_tiles/`, `project/cache/cover_images/`
+- TourBook plan (one per tour): browser `localStorage['wm_tour_plan_store_v1']`, `wm_active_tour_plan_id_v1`, `wm_tour_snapshot_v1`
+- Tour Project files (`.tour`, `format: touracle-tour-project`, `schemaVersion: 1`): user filesystem; embedded GPX + TourBook plan + settings + weather context
 - Weather context (`WEATHER_CONTEXT`) and preferences (`touracle_settings`): browser localStorage
 
 ## Tech stack summary
@@ -221,10 +238,12 @@ first use with a dynamic `import()`, one shared worker; no CDN at runtime).
 | Backend | Python 3.11+, Flask, pandas, gpxpy, numpy, sqlite3 |
 | Frontend | Vanilla JS + Leaflet 1.9.4, Canvas 2D (profile / glyphs) |
 | Export | xlsx-js-style 1.2.0 (Excel), jsPDF 2.5.1 (TourBook PDF; autoTable for the fallback table PDF), PDF.js 4.10.38 (viewer, bundled) |
-| Testing | pytest; 40+ snapshot + SSE + integration tests |
+| Testing | pytest; 49 test files (snapshot, SSE, integration, frontend source checks) |
 | Packaging | PyInstaller Windows EXE via GitHub Actions |
 
 ## Operational considerations
 - Offline builder is single-threaded by design and can be rate-limited (HTTP 429). It is restart-safe using `build_state`.
-- The repo supports Git LFS for large SQLite artifacts.
+- Offline SQLite databases are kept out of Git (Git LFS is configured only for `releases/windows/**`).
+- Live Open-Meteo lookups (Premium, Forecast) share the IP and the daily limit with offline download jobs.
+- Endpoints without a frontend caller (`/api/map`, `/api/weather_profile`, `/api/strategy_map`, `/api/tour_slot_optimizer/progress/<id>`, `/table`) and hidden code paths (season timeline, tour bands, profile priming) are listed in `docs/BESTANDSAUFNAHME.md`.
 

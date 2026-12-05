@@ -1,5 +1,7 @@
 # Offline Tile Store (SQLite) — Database Documentation
 
+> **Touracle 2.0 (2026-12-05):** current. Local yearly stores 2021–2026 (plus `2021_wide`) live in `project/cache/` and are not in Git. Africa (south of 34° N) is being appended to the 2023–2025 stores by `project/offline/region_job.py`, run from the Offline Tile Manager (port 5003); see `project/offline/README.md`.
+
 The offline tile store is a SQLite database built from the Open‑Meteo Archive API. It stores **derived** statistics needed by the app (not raw provider responses).
 
 ## Files

@@ -1,25 +1,27 @@
 
-# Touracle: Bikepacking Weather Planning Map
+# Touracle 2.0: Bikepacking Weather Planning
 
-Touracle is an interactive tool for planning long-distance bikepacking or cycling tours with weather awareness. Upload a GPX route and instantly visualize historical and forecasted weather conditions—temperature, rain probability, and wind—at sampled points along your journey. The app helps you pick the best dates, prepare for weather risks, and share route insights with others.
+Touracle is a local web app for planning long-distance cycling and bikepacking tours with weather awareness. Explore the climate of Europe on a map, import your GPX route, see typical (or forecast) weather day by day along it, plan stages, rest days and overnight stops, find the best start date, and create a printable TourBook.
 
 ## Features
 
-- Upload or use the included Milano-to-Rome demo GPX route
-- Visualize route on an interactive map (Leaflet-based UI)
-- See weather glyphs (temperature, rain, wind) at sampled points along the route
-- **Per-day cards** on the map and profile: temperature, weather icon, rain total, lucky-day dot, and date — one card per tour day
-- Select any day-of-year to view typical and historical weather (uses Open-Meteo/Meteostat)
-- Click within ~1 mm of the route to sync the profile cursor; hover anywhere for a location tooltip
-- Resize the sidebar and inspect a mode-specific “How Values Are Calculated” guide directly in the UI
-- Download and share weather summaries
-- Works locally—no private data leaves your machine
+- **Explore:** climate map (temperature, precipitation, wind) for a year, quarter or month, averaged over selectable reference years. Includes an animated wind visualization and a climate profile of any place you click.
+- **Tour Planning:** GPX import, route weather from offline tiles (Standard) or day by day from Open-Meteo (Premium), and a 14-day forecast when the tour is near.
+- **Route profile:** elevation, temperature, rain and head/tailwind along the route, with day boundaries you can drag.
+- **Stages:** ride and rest days, notes, automatic stage names, and per-day weather cards on the map.
+- **Overnight:** accommodation search from OpenStreetMap, plus your own planned or booked stops.
+- **Simulation:** compare alternative start dates and apply the best one.
+- **Analysis:** stage lengths and gradient distribution.
+- **TourBook:** a designed PDF (Compact / Standard / Travel Edition; Portrait / Landscape / Ride Book) with topographic maps and a freely licensed cover photo. Read it in the built-in viewer, then print, share or download it. Excel and CSV exports are also available.
+- **Tour files** (`.tour`) with the GPX embedded, plus GPX export.
+- **Five UI languages:** English, Deutsch, Français, Español, 简体中文.
+- **Local-first:** weather comes from local SQLite tile stores, and your files stay on your machine.
 
 ## Quick Start
 
 Mac/Linux
 
-1. Create and activate Python 3.11+ environment
+1. Create and activate a Python 3.11+ environment
 	```bash
 	python -m venv .venv
 	source .venv/bin/activate
@@ -32,11 +34,11 @@ Mac/Linux
 	```bash
 	PORT=5002 python project/backend/app.py
 	```
-4. Open http://localhost:5002 in your browser
+4. Open http://localhost:5002 in Chrome or Edge. The app starts in **Explore**; switch to **Tour Planning** and import a GPX file from the *Tour* menu.
 
 Windows (PowerShell)
 
-1. Create and activate Python 3.11+ environment
+1. Create and activate a Python 3.11+ environment
 	```powershell
 	py -3 -m venv .venv
 	.\.venv\Scripts\Activate.ps1
@@ -51,75 +53,48 @@ Windows (PowerShell)
 	```
 4. Open http://localhost:5002 in your browser
 
+Notes:
+- The browser needs internet access: Leaflet and the export libraries are loaded from CDNs, and basemap tiles come from tile servers.
+- Explore and the Standard route weather need the offline weather databases `project/cache/offline_weather_YYYY.sqlite`. They are **not** part of the Git repository. Build them with the offline tools (see `docs/INSTALLATION_GUIDE.md`) or copy them from an existing installation.
+- Saving `.tour` files uses the browser's file dialog (Chrome or Edge, on `localhost` or HTTPS). For HTTPS on the LAN, start with `WM_SSL_ADHOC=1`.
+- The bundled `project/data/milano_to_rome_demo.gpx` is currently a placeholder and cannot be loaded. Use your own GPX file.
+
 ## Windows executable (.exe)
 
-This repo includes a GitHub Actions workflow that builds a Windows executable using PyInstaller.
+This repo includes a GitHub Actions workflow (`.github/workflows/build-windows-exe.yml`) that builds a Windows executable using PyInstaller.
 
 - Trigger it manually: GitHub → **Actions** → **Build Windows EXE** → **Run workflow**
-- Or tag a release (e.g. `v1.0.0`) to build on tag push
+- Or tag a release to build on tag push
 
-The build output is published as an Actions artifact named **Touracle-windows** (download it from the workflow run). The executable is `Touracle.exe` inside the `releases/windows/Touracle/` folder.
-
-If you want to commit the built Windows bundle into the repository, place it under `releases/windows/Touracle/`.
-
-### Git LFS (offline SQL + Windows binaries)
-
-This repo is configured to store offline weather databases (`project/cache/offline_weather*.sqlite`) in **Git LFS**.
-
-On your machine (once):
-
-```bash
-git lfs install
-```
-
-Then you can commit the offline DB (example):
-
-```bash
-git add project/cache/offline_weather_2025.sqlite
-git commit -m "Add offline weather DB (LFS)"
-git push
-```
-
-Windows build outputs under `releases/windows/` are also tracked via Git LFS.
-
-Note: committing `.exe` binaries directly into the git repo is usually discouraged (large diffs, repo bloat). A common alternative is attaching the artifact to a GitHub Release.
-
+The build output is published as an Actions artifact named **Touracle-windows**. Windows build outputs under `releases/windows/` are tracked via Git LFS.
 
 ## Project Structure
 
-- `project/backend/`: Flask API, route sampling, weather, glyph generation
-- `project/frontend/`: Leaflet UI (map, upload, weather display)
-- `project/data/`: Demo GPX route (milano_to_rome_demo.gpx)
+- `project/backend/`: Flask API: route sampling, weather (offline store, Open-Meteo, Meteostat), climate aggregation, tour slot optimizer, overnight planner, stage naming, TourBook map tiles and cover photos
+- `project/frontend/`: Leaflet UI (`index.html`, `map.js`), TourBook generator (`tourbook/`), PDF viewer (`viewer/`), translations (`i18n/`)
+- `project/offline/`: offline tile store builder, region jobs and the Offline Tile Manager (port 5003)
+- `project/tests/`: pytest suite
+- `project/data/`: uploads, session state and example routes
 
 ## Documentation
 
 More detailed documentation lives in `docs/`:
 
-- `docs/APP_DESCRIPTION.md` — product goals and scope
-- `docs/INSTALLATION_GUIDE.md` — install/run from a GitHub clone or ZIP
-- `docs/USER_MANUAL.md` — how to use Tour Planning + Climatic Map
-- `docs/ARCHITECTURE.md` — components and data flows
-- `docs/DATABASE_OFFLINE_TILE_STORE.md` — offline SQLite tile store schema and usage
-- `docs/WEATHER_VALUE_REFERENCE.md` — how map, tooltip, glyph, and profile weather values are derived
-- `docs/DEVELOPMENT_TESTING.md` — development notes and running tests
-
-
-## Notes
-
-- Uses Open-Meteo/Meteostat; requires internet for live data. Falls back to historical data where possible.
-- Date selector uses month-day; year is for historical span.
-- Example GPX: see `project/data/milano_to_rome_demo.gpx`. Upload your own via the UI or replace the demo file.
-
+- `docs/APP_DESCRIPTION.md`: product scope of Touracle 2.0
+- `docs/BESTANDSAUFNAHME.md`: feature inventory verified against code and the running app (German)
+- `docs/INSTALLATION_GUIDE.md`: install and run from a GitHub clone or ZIP
+- `docs/USER_MANUAL.md`: how to use Explore, Tour Planning and TourBook
+- `docs/ARCHITECTURE.md`: components and data flows
+- `docs/DATABASE_OFFLINE_TILE_STORE.md`: offline SQLite tile store schema and usage
+- `docs/WEATHER_VALUE_REFERENCE.md`: how weather values are derived
+- `docs/DEVELOPMENT_TESTING.md`: development notes and running tests
 
 ## Demo & Sharing
 
-- On the same Wi‑Fi: Share http://YOUR_IP:5002 so others can access your running app.
-- For remote demos: Use Cloudflare Tunnel or Ngrok to expose http://localhost:5002 with an HTTPS URL.
-- For private demos: Screen share your browser window.
+- On the same Wi‑Fi: share http://YOUR_IP:5002 so others can access your running app (the server listens on all interfaces).
+- For remote demos: use Cloudflare Tunnel or Ngrok to expose http://localhost:5002 with an HTTPS URL.
 
 ## Contributing & Testing
-
-Anyone can clone and test the app. For private repositories, invite collaborators via GitHub. For public repos, simply share the link.
 
 Optional dev/debug dependencies (not required to run the app):
 
@@ -127,5 +102,7 @@ Optional dev/debug dependencies (not required to run the app):
 pip install -r project/requirements-dev.txt
 ```
 
+Run the tests from the repository root with `pytest project/tests`.
+
 ---
-Touracle is a prototype—feedback and contributions are welcome!
+Touracle is a prototype; feedback and contributions are welcome!

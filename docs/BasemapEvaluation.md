@@ -1,5 +1,7 @@
 # Basemap Evaluation
 
+> **Touracle 2.0 (2026-12-05):** evaluation record. The app offers OpenStreetMap Standard, CARTO Positron, OpenTopoMap (default) and CyclOSM in *Preferences → Map & Display* for all modes.
+
 This sprint establishes a basemap comparison framework for Touracle and documents the current evaluation of the available candidates under tour-planning conditions.
 
 Touracle is not a navigation app. The basemap has to stay visually quiet while still making towns, route context, and terrain readable beneath GPX routes, TourBook cards, weather glyphs, climate rasters, and wind overlays.

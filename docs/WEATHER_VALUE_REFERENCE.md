@@ -1,5 +1,7 @@
 # Weather Value Reference
 
+> **Touracle 2.0 (2026-12-05):** “Climatic Map” is now the **Explore** mode. The UI no longer offers an *Active time* / *24h vs Active* choice; Explore and Tour Planning show the 24h values (see the in-app guide *How Values Are Calculated*). The sections on Active mode describe fields that still exist in the data but are not selectable.
+
 This document is the compact reference for how user-facing weather values are calculated and where they appear in the app.
 
 It is organized by:

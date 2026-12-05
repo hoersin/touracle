@@ -1,180 +1,154 @@
-# User Manual
+# User Manual — Touracle 2.0
+
+*Last updated: 2026-12-05*
 
 ## Concepts
-- **Tour Planning**: route-centric. You work with a GPX track and weather is sampled along the route.
-- **Climatic Map**: area-centric. You explore climatology layers over the map for a chosen calendar day.
-- **Tour Project**: the main working object. A Tour can contain one route GPX plus multiple Tour Plans.
+- **Explore:** area-centric. You explore the climate on the map for a period (year, quarter, month) and a set of reference years.
+- **Tour Planning:** route-centric. You work with a GPX track, and weather is sampled along the route for each tour day.
+- **TourBook:** the document of your tour, a PDF you create, read, print and share inside the app.
+- **Tour project:** the working object. A tour holds one route (GPX, embedded) and one TourBook plan (stages, rest days, overnight stops, notes). It is saved as a `.tour` file.
 
-## Tour Files
-Touracle now uses a native project file format (`.tour`) for primary save/load workflows.
+The sidebar header switches between the three modes. Switching never reloads or changes the tour.
 
-Typical workflow:
-- New Tour
-- Import GPX
-- Edit one or more Tour Plans
-- Save Tour (`.tour`)
+The sidebar has three sectors:
+1. **Climate map** or **Tour**: the main controls.
+2. **Reference data** or **Tasks**: in Tour Planning, the tabs Overnight, Weather, Simulation and Analysis.
+3. **Preferences**: groups you can fold out.
 
-Available file actions:
-- New Tour
-- Open Tour
-- Save Tour
-- Save Tour As
-- Import GPX
-## TourBook (primary tab)
-The sidebar header has three tabs: Explore | Tour Planning | TourBook. TourBook opens the
-TourBook workspace for the loaded tour; Tour Planning brings you back exactly where you
-were (nothing is reloaded or changed). "Open TourBook" in the stage panel header does the
-same. The "Stages" button in Tour Planning shows or hides the day-by-day stage panel.
+The ☰ button collapses the sidebar, and you can drag its right edge to resize it.
 
-In the workspace:
-- Create TourBook… / Update TourBook… / New version…: the options dialog (sections and
-  cover photo), then the PDF appears right away in the document area — no download, no
-  external PDF program. Touracle suggests six freely licensed photos from along your route
-  (iconic landscapes first, then monuments; Wikimedia Commons, Flickr via Openverse; credit
-  printed on the cover): click one (or use the arrow keys), or untick "Use this photo" to
-  keep the route-map cover.
-- Edition: Compact (overview, daily stages, route map), Standard (+ climate report,
-  terrain & difficulty) or Travel Edition (everything incl. the travel journal). The
-  dialog's checkboxes fine-tune it ("Custom").
-- Format: Portrait (A4, the editorial TourBook), Landscape (A4 landscape: wider maps,
-  profiles, charts and tables) or Ride Book (A4 landscape, one page per riding day with a
-  topographic stage map, profile, weather, climbs, overnight stay and space for notes).
-  The file name says the format (…_Landscape.pdf, …_RideBook.pdf).
-- Maps: the cover shows a small route map over the photo; page 2 is a large topographic
-  route map (OpenTopoMap: relief, roads, places, water) with numbered stages, scale bar and
-  north arrow. Map tiles are downloaded once and kept; without internet a simpler map is
-  drawn.
-- Status: not created / up to date / out of date. When the tour has changed since the
-  TourBook was created, the document stays visible with a notice and an Update button.
-- Document: Download PDF (the shown document) and Print (the PDF itself).
-- Tour data: Excel (XLSX) and CSV of the tour days.
-- Viewer: page thumbnails, previous/next page (also ← / →, Page Up / Page Down, Home /
-  End), page number field, zoom (also + / −, Ctrl + mouse wheel or pinch), Fit page, Fit
-  width, full screen, Print, Download.
+## Explore (start mode)
 
-## Tour Planning (route mode)
-### 1) Start
-- Open the app in your browser.
-- By default, a demo GPX route is available (configured server-side).
+### Period and overlay
+- **Period:** *Year*, a quarter (*Q1–Q4*) or a month (*Jan–Dec*).
+- **Map overlay:** Temperature, Precipitation, Wind (speed and dominant directions) or None. The status line under the selector shows what is loaded, for example "Temperature · Q2 (Apr–Jun)".
 
-### 2) Upload a GPX route
-- Use the upload control in the sidebar to upload a `.gpx` file.
-- The server stores uploads under `project/data/` and remembers the last used file in `project/data/session_state.json`.
+### Reference data
+- **Reference years:** *All years*, *Last three years* or a single year. More years give a steadier climate picture. The same choice is used by the Tour Planning weather tab.
+- **Wind visualization:** animated flow lines and dominant wind directions over any overlay. Arrows show where the wind pushes towards (downwind).
 
-### 3) Choose date range and sampling settings
-Typical controls you can adjust (names may vary slightly in the UI):
-- **Start date**: first day of the tour
-- **Tour days**: how many days are visualized
-- **Weather stations separation / sampling step**: distance between sampled route points for weather symbols and summary statistics
-- **Active time**: the daytime window used where the app distinguishes activity-focused values from all-day values
+### Climate profile of a place
+Click anywhere on the map. The panel below the map shows:
+- the place name and coordinates,
+- mean annual temperature and precipitation,
+- monthly temperature (thirds of a month; bars show the mean, whiskers P25/P75),
+- monthly precipitation,
+- twelve monthly wind roses (primary and secondary direction).
 
-The sidebar can be resized by dragging its right edge. The same **Active time** value is available in both the Tour Planning and Climatic Map preference groups so the two modes stay aligned.
+Values are interpolated between the four nearest cells of the ~50 km climate grid. Local terrain (valleys, mountain tops, towns) is not resolved.
 
-### 4) Fetch / refresh weather
-- Click the main **Fetch Weather** button.
-- The map and profile update as data arrives.
+### Explore preferences
+In *Preferences → Map & Display*: wind density, animation speed, interpolation and *Include sea areas*.
 
-### 5) Read the map
-The map shows your route with weather visuals at sampled points.
-Depending on settings, overlays can represent:
-- temperature
-- rain probability / rain typical amount
-- wind (direction + speed)
+## Tour Planning
 
-**Tour day cards** appear next to the route — one per day, placed perpendicular to the route direction. Each card shows:
-- a coloured dot (green = lucky day, grey = not lucky)
-- temperature (median for that day)
-- a weather icon (sun / partly cloudy / rain)
-- rain total in mm
-- weekday-only date context (`Mon` ... `Sun`)
+### 1) Import a route
+- *Tour* menu → **Import GPX…**, or drop a `.gpx` file on the drop zone in *Preferences → Route & GPX*.
+- After an import, the tour starts on 1 June with 7 days. Route, profile and weather load automatically.
+- The route summary shows start → finish, distance, elevation gain and riding/rest days.
 
-The legend below the mode selector always includes units: `Temperature (°C)`, `Rain (mm)`, `Wind (m/s)`, `Head/Tail-Wind (m/s)`.
+### 2) Dates
+- **Departure**, **Arrival** and **Duration** (slider, 1–60 days; click the badge to type a value) are linked.
 
-Hover and click interactions:
-- **Hover anywhere on the map** to see a location tooltip (place name + coordinates). The tooltip uses a short debounce to avoid network spam.
-- **Click within ~1 mm of the GPX route** to sync the profile cursor and grey-dot marker to that position along the route. Hovering the route does *not* trigger cursor sync — only a click does.
-- **Right-click on the map** to open the OvernightPlanner action and define a manual overnight stop for the nearest route stage.
+### 3) Weather (tab *Weather*)
+- **Source:** *Historical* uses the climatology of the selected reference years. *Forecast* uses the Open-Meteo forecast and can only be selected when the whole tour lies within the next 14 days.
+- **Reference years:** same options as in Explore.
+- **Load offline route weather** (Standard mode) or **Load route weather** (Premium mode) streams the weather along the route. The progress bar and the stream status show the progress, and **Stop** cancels.
+- The summary shows average temperature, total rain, average wind and lucky days (days that meet your lucky-day conditions).
+- *Preferences → Weather Preferences*:
+  - **Lucky Days:** temperature range, max rain, max headwind, max tailwind.
+  - **Route weather mode:** *Standard* (offline tiles only) or *Premium* (day by day along the route via Open-Meteo).
+  - **Wind weighting** (currently without effect).
+  - Weather stream details.
+- *Preferences → Route & GPX*: **Station separation** (5–200 km) between sampled weather stations.
 
-Location labels and endpoint accuracy:
-- Cursor readout labels and TourBook start/end labels are reverse-geocoded independently, but both now prefer nearby local places (for example: villages/communes close to the sampled point) over broader metro-city labels.
-- TourBook endpoint labels are generated from offline reverse geocoding first, then formatted as `Start (CC) -> End (CC)` where country code is available.
-- If a point cannot be resolved to a nearby named place, the UI falls back to coordinates.
+### 4) Read the map
+- The route is drawn in **stage colours**. *Route* menu → *Route colours → Gradient* colours it by slope instead.
+- **Weather day cards** next to the route, one per day, show the temperature, a weather icon, rain in mm, a lucky-day dot (green = lucky) and the weekday. START and FINISH are marked.
+- Hovering the route shows a tooltip for that position. The profile cursor and the map marker stay in sync.
+- Right-click the map to create your own overnight stop (see *Overnight*).
+- *Route* menu → **Fit entire tour on map**, **Reverse tour**. After reversing, load the weather again.
+- The map button under the zoom controls downloads a PNG snapshot of the view.
 
-### 6) Read the profile strip
-Below the map, the profile canvas provides an “at-a-glance” strip of the same data along distance.
-- **Tour day cards** are drawn at the top of the profile at each day’s midpoint distance. The weather tile itself contains only weather values (temperature, icon, rain).
-- A centered 3-line calendar block appears below each profile tile:
-	- `Day N`
-	- `Wed Jul 12` style short date
-	- `2026` (year)
-- Hovering the profile shows the same information as hovering the map.
-- Wind is typically visualized with direction indicators and a lane whose intensity reflects effective wind relative to route direction.
-- Profile horizontal navigation controls are available near the top-right of the profile area:
-	- `Zoom +` reduces the visible distance span (horizontal zoom in).
-	- `Zoom -` increases the visible distance span (horizontal zoom out).
-	- `Reset` restores full-route horizontal extent.
-	- Mouse wheel over the profile also zooms horizontally around the pointer location.
-	- Middle-button drag pans the current horizontal window left/right.
+### 5) Read the profile (*Route Profile & Tour Weather*)
+- Elevation with day boundaries, daytime temperature (line), typical temperature range (band), daily precipitation (bars) and wind along the route (headwind and tailwind arrows per day).
+- Summary cards: average temperature, precipitation, headwind, good-weather days (sunny or partly sunny days).
+- **Zoom − / Zoom + / Reset** or the mouse wheel zoom horizontally. Drag with the middle mouse button to pan.
+- **Drag a day boundary** (the small circles on the day lines) to move a stage end; the stage panel and the map update.
+- Click a day in the profile to select it. × closes the profile window, and you can drag its upper edge to change its height.
 
-### 7) Tour summary band
-Between map and profile, the UI contains a persistent “summary band” that hosts:
-- the hover tooltip
-- the overlay selector (e.g., Temperature / Rain / Wind)
+### 6) Stages (button *Stages*)
+The stage panel lists every day: date, temperature and rain, start → finish, distance, climbing, weather and headwind.
+- Hover the gap between two days to show **+ Ride Day** and **+ Rest Day**.
+- Per day: **Delete Day** and **Add Annotation**.
+- Stage names are found automatically from places along the route.
+- **Open TourBook** switches to the TourBook mode.
 
-The Tour hover tooltip labels these separately, so even a single-year selection can still show a meaningful **Typical daytime variation** without implying multi-year uncertainty.
+### 7) Overnight (tab *Overnight*)
+- **Accommodation types:** All, Camping, Hotel, Hostel, Bivouac.
+- **Search radius:** 5–60 km (default 30 km).
+- **Search accommodations** queries OpenStreetMap (Overpass) around the visible stage arrivals plus the tour start. Search areas appear as dashed circles. New candidates are drawn as each zone answers, and the status shows the progress.
+- **Results on map** and **Search areas** switch the layers on and off.
+- If Overpass is temporarily unavailable, Touracle keeps running and shows a warning in the status line.
+- **Your overnight stops** shows a count and a *Show on map* toggle.
+- Right-click the map or an OSM result to open the overnight editor. It lets you set the title, stage, type, status (*Planned*/*Booked*), notes, website and phone (from OSM when available), and save or delete the stop.
+- Each assigned stop is connected to the closest point of its stage with a dashed line labelled with the air distance.
+- Overnight stops are saved in the `.tour` file.
 
-**Reversing the tour** — the Reverse button in the tour summary flips the route direction and immediately re-fetches with the reversed heading. The "Reverse" checkbox in Preferences does the same but only marks data stale without re-fetching immediately.
+### 8) Simulation (tab *Simulation*)
+- Compares alternative start dates for your tour as planned (same riding/rest days and stage boundaries).
+- **Step:** *Daily* or *Weekly*. **Direction:** *Forward* or *Backward*. The historical reference comes from the Weather tab.
+- **Start simulation** opens the results window, which you can move or close and reopen with *Show results chart*. It shows:
+  - the reliability of the results (with one reference year: "not assessable"),
+  - the best departure period, with average temperature, precipitation and headwind,
+  - a chart of lucky days, precipitation, temperature and headwind over the year.
+- Click a date in the chart to inspect it. **Apply selected departure date** sets the start date and reloads the weather.
 
-## OvernightPlanner
-- Use **Search Accommodations** in the Tour sidebar to discover accommodation candidates from OpenStreetMap around the currently relevant route section (active day and next day when selected, otherwise the visible map section).
-- While accommodation discovery is running, Touracle reuses the shared main progress bar and shows zone progress as `queried/total zones • successful • found` while the search button stays disabled as “Searching…”.
-- New candidates are drawn immediately after each successful zone query; the map no longer waits for the full batch to finish.
-- If OpenStreetMap Overpass is temporarily unavailable, Touracle keeps running and reports a degraded warning in the OvernightPlanner status line.
-- The OvernightPlanner is split into two sections: **Your overnight stops** and **Accommodation search**.
-- **Your overnight stops** shows a count badge and one `Show on map` toggle for all planned/booked user-owned points.
-- **Accommodation search** provides `Search accommodations`, category icon chips (Camping/Hotel/Hostel/Bivouac), a radius control (`5–60 km`, default `30 km`), and `Show search results` / `Show search areas` toggles.
-- Search zones are computed from visible stage-arrival endpoints plus the visible tour-start point (edge case), and shown as dashed petrol-green circles.
-- Returned candidates are strictly clipped to the configured circle radius for each zone to avoid out-of-area markers.
-- OSM candidate marker density is reduced automatically at lower map zoom levels (grid thinning) and increases again when zooming in, to keep dense city areas selectable.
-- In the overnight editor popup, website and phone are shown when available from OpenStreetMap metadata.
-- In TourBook cards, clicking an overnight entry opens the same overnight editor popup for that entry.
-- Assign discovered places (or manual right-click points) to a ride stage; multiple options per stage are supported.
-- Overnight markers are rendered as category icons with glow highlighting for assigned/active links.
-- OSM-discovered overnight candidates are rendered with a softer, faint background style so they are visually distinct from user-set overnight points.
-- User-set overnight points use a larger white + petrol-green style; OSM suggestions stay smaller and neutral grey.
-- Opening an overnight editor marks the active marker with a restrained focus ring (user: petrol-green, OSM: neutral grey-blue).
-- Hovering an existing overnight marker shows pointer cursor + hover highlight; right-click opens that marker editor directly (instead of creating a new one).
-- The overnight editor uses a compact card UI: inline editable title, stage selector, icon type choices, two-state status (`Planned`/`Booked`), optional notes, and save/cancel/delete actions.
-- Overnight entries can also be deleted directly from their TourBook day-line delete button.
-- Each assigned overnight always draws a dashed straight-line connection to the closest point on the assigned stage and shows the air distance (`km Luftlinie`).
-- Overnight stops are stored in the TourPlan (`.tour`) and reload with the project. Older `.tour` files without overnight data continue to load normally.
+### 9) Analysis (tab *Analysis*)
+Distance, elevation gain, average climbing gradient, riding/rest days, stage lengths, gradient distribution and a summary of the loaded weather.
 
-## Climatic Map (strategic/climate mode)
-### 1) Switch to Climatic Map
-Use the top mode switch (segmented control) to enter **Climatic Map**.
+### 10) Tour files (*Tour* menu)
+- **Open Tour…** opens `.tour` or `.json` files.
+- **Save Tour** and **Save Tour As…** write a `.tour` file (JSON) with the embedded GPX, the TourBook plan, settings and weather context.
+- **Import GPX…** and **Export GPX** handle the plain route.
+- The title line shows *● Saved* or *● Modified* and the file name.
+- Saving uses the browser's file dialog. This works in Chrome or Edge when Touracle is opened from `localhost` or via HTTPS. Other browsers show a hint.
+- Changes to the plan are also kept in the browser automatically, and a reload restores your last session.
 
-If you want a compact explanation of how each displayed value is derived, open the **How Values Are Calculated** fold-out below Preferences in the sidebar, or see `docs/WEATHER_VALUE_REFERENCE.md`.
+## TourBook
 
-### 2) Choose layer + year
-A climate control box appears (bottom-right inside the map). It typically lets you choose:
-- **Layer** (e.g., Temperature (Ride), Rain (Ride), Wind, Comfort)
-- **Year** (selects which offline DB to query if you have per-year stores)
+The workspace shows the tour title, the status (*not created* / *up to date* / *out of date*) and the controls.
 
-The Preferences section also exposes **Active time** for Climatic Map. That setting matches the Tour Planning sidebar field, so changing it in one place updates the other.
+- **Create TourBook…** (later **New version…**) opens the options dialog:
+  - **Sections:** Overview, Route map, Daily stages, Climate report, Terrain & difficulty, Travel journal.
+  - **Cover photo:** Touracle suggests six freely licensed photos from along your route (Wikimedia Commons; Flickr via Openverse). Click one (or use the arrow keys), or untick *Use this photo* to keep the route-map cover. The credit is printed on the cover.
+  - **Create** shows the PDF right away in the document area.
+- **Edition:** *Compact* (overview, daily stages, route map), *Standard* (adds the climate report and terrain & difficulty) or *Travel Edition* (everything including the travel journal).
+- **Format:** *Portrait* (A4, the editorial TourBook), *Landscape* (A4 landscape: wider maps, profiles, charts and tables) or *Ride Book* (A4 landscape, one page per riding day with a topographic stage map, profile, weather, climbs, overnight stay and space for notes). The file name shows the format (`…_Landscape.pdf`, `…_RideBook.pdf`).
+- **Maps:** a small route map on the cover and a large topographic route map (OpenTopoMap) with numbered stages, scale bar and north arrow. Tiles are downloaded once and kept. Without internet, a simpler map is drawn.
+- **Document:** **Download PDF**, **Print** and **Share** (the system share sheet; on a Mac opened locally, also *Show in Finder* and *New Mail*).
+- **Tour data:** **Excel (XLSX)** and **CSV** of the tour days.
+- **Viewer:** page thumbnails, previous/next page (also ← / →, Page Up / Page Down, Home / End), page number field, zoom (also + / −, Ctrl + mouse wheel or pinch), fit page, fit width and full screen.
+- When the tour changes after creation, the document stays visible with a notice and an **Update** button.
 
-### 3) Choose calendar day
-A timeline/slider at the bottom of the map lets you pick a day-of-year (month/day). The app then visualizes climatology for that day.
+## Preferences
 
-### 4) Interpreting layers
-- Temperature layers show typical values and/or distributions depending on implementation.
-- Rain layers emphasize probability and typical precipitation.
-- Wind layers show wind direction and speed.
-- Comfort layers combine thresholds into a “ride comfort” heuristic.
+| Group | Settings |
+|---|---|
+| Language & Region | Display language: English, Deutsch, Français, Español, 简体中文. Dates and numbers follow the language. |
+| Map & Display | Basemap (OpenStreetMap Standard, CARTO Positron, OpenTopoMap, CyclOSM). In Explore also wind density, animation speed, interpolation, include sea areas. |
+| Route & GPX | GPX drop zone, station separation. |
+| Weather Preferences | Lucky Days, route weather mode, wind weighting, weather stream details. |
+| Data & Export | **Save snapshot** / **Restore snapshot**. All other changes are saved automatically. |
+| Developer Tools | **Diagnostics** (log console and status bar at the bottom), **Performance** (timings). |
 
-If you open **How Values Are Calculated**, the sidebar shows only the explanation that matches the current mode: the Climatic Map table in Climatic Map mode, and the Tour Planning table in Tour Planning mode.
+**How Values Are Calculated** (below Preferences) explains the values of the current mode. See also `docs/WEATHER_VALUE_REFERENCE.md`.
 
-## Troubleshooting (user-facing)
-- If the app shows missing data in Climate mode, confirm you have an offline DB available (see Installation Guide).
-- If downloads fail with rate limiting, rerun offline builder with a higher `--min-interval-s`.
-- If a TourBook endpoint label looks too far away from the visible route position, refresh weather/tour data once to rebuild endpoint labels with the latest reverse-geocoding logic.
-
+## Troubleshooting
+- **The map stays empty or shows "Map failed to load":** the browser needs internet access for Leaflet (unpkg/jsDelivr).
+- **No climate overlay or no offline route weather:** check that `project/cache/offline_weather_YYYY.sqlite` exists for the selected reference years (see the Installation Guide).
+- **"Save As destination dialog is unavailable":** open Touracle in Chrome or Edge via `http://localhost:…` or HTTPS (`WM_SSL_ADHOC=1`).
+- **Forecast cannot be selected:** the tour must lie completely within the next 14 days.
+- **Premium mode or Forecast fails with rate limiting:** Open-Meteo limits requests per minute, hour and day. Wait, or use Standard mode.
+- **The version badge shows different Client and Server versions:** restart the server so it runs the current code.
+- **With Diagnostics on, the console covers the toggle in Preferences:** collapse the console with *Collapse* first.

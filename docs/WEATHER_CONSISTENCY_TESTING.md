@@ -1,5 +1,7 @@
 # Weather Consistency Testing
 
+> **Touracle 2.0 (2026-12-05):** test procedure, still applicable. The reference years are now chosen as one of seven options (All years, Last three years, or a single year), shared by Explore and the Tour Planning weather tab.
+
 This document describes how to verify that **Tour weather** stays consistent with the selected:
 - start date
 - calendar day

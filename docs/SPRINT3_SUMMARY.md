@@ -1,5 +1,7 @@
 # Sprint 3 Implementation Summary: Stage Naming Engine & Temperature Rendering
 
+> **Touracle 2.0 (2026-12-05):** historical sprint record. Stage naming is active (`/api/stage_names`); current architecture: `docs/ARCHITECTURE.md`.
+
 ## Overview
 Successfully implemented two sophisticated features for the WeatherMap tour planning application:
 1. **Stage Naming Engine**: Intelligent stage descriptions using priority-based logic (scenic regions → meaningful towns → coordinates)

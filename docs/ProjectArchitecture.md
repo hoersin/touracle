@@ -1,5 +1,7 @@
 # Touracle Project Architecture
 
+> **Touracle 2.0 (2026-12-05):** historical sprint notes (5.3/5.4). Since then a tour holds **one** TourBook plan (no list of named plans), and the file actions sit in the *Tour* menu. Current architecture: `docs/ARCHITECTURE.md`.
+
 ## Sprint 5.3 Scope
 Touracle now treats a Tour Project as the primary object. GPX is an import/export component inside that project.
 

@@ -1,28 +1,36 @@
-# WeatherMap — teaser
+# Touracle 2.0 — teaser
 
-Plan tours with a quick, visual “gut check” of weather comfort along your route — and explore long‑term climate patterns on an interactive map.
+Plan bikepacking tours with a quick, visual “gut check” of the weather along your route, explore the climate of Europe on an interactive map, and take a finished TourBook on the road.
 
-- **Tour Planning**: upload a GPX route, preview conditions, and spot risky days fast. Per-day cards on the map and profile strip show temperature, weather icon, rain total, and a lucky-day indicator for each tour day.
-- **Roadbook & TourBook**: build a stage plan with ride and rest days, drag stage boundaries on the profile, then export a styled Excel or PDF TourBook.
-- **Simulation Run**: let the app sweep all departure windows and rank them by weather comfort — pick the best week with one click.
-- **Climatic Map**: scrub through the year and switch timescales (daily → weekly → monthly → quarterly → yearly) to see stable patterns.
-- One consistent legend: layer, year, and timescale live right on the map.
-- In-app version badge (bottom-right): always shows **Client** and **Server** version during development/debugging, now with a translucent background so underlying charts remain visible.
+- **Explore:** temperature, precipitation and wind for a year, quarter or month, averaged over the reference years you choose. Animated wind flow lines are available, and a click on any place shows its monthly climate and twelve wind roses.
+- **Tour Planning:** import a GPX route and see typical (or forecast) weather day by day: day cards on the map, plus temperature, rain and head/tailwind along the elevation profile.
+- **Stages:** ride and rest days, boundaries you drag on the profile, notes, and stage names found automatically.
+- **Overnight:** find camping, hotels, hostels and bivouac spots from OpenStreetMap around each stage end, and keep your own planned or booked stops.
+- **Simulation:** compare alternative start dates and apply the best one with one click.
+- **TourBook:** a designed PDF in Compact, Standard or Travel Edition, as Portrait, Landscape or a Ride Book with one page per day. It comes with topographic maps and a freely licensed cover photo from along your route. Read it in the app, then print, share or download it. Excel and CSV exports are included.
+- **Five languages:** English, Deutsch, Français, Español, 简体中文.
+- **Local-first:** weather comes from local tile databases, and your routes stay on your machine.
 
 ## Screenshots
+
+*The screenshots show earlier versions of the interface.*
 
 ### Tour Planning
 
 ![Tour Planning](teaser/01-tour-planning.png)
 
-### Climatic Map — Monthly temperature
+### Climate map — monthly temperature
 
-![Climatic Map — Monthly temperature](teaser/02-climate-monthly-temperature.png)
+![Climate map — monthly temperature](teaser/02-climate-monthly-temperature.png)
 
-### Climatic Map — Weekly wind
+### Climate map — wind
 
-![Climatic Map — Weekly wind](teaser/03-climate-weekly-wind.png)
+![Climate map — wind](teaser/03-climate-weekly-wind.png)
 
-### Climatic Map — Monthly rain (Europe)
+### Tour routes
 
-![Climatic Map — Monthly rain (Europe)](teaser/04-climate-monthly-rain-europe.png)
+![Freiburg – Bern](teaser/10-tour-route-freiburg-bern.png)
+
+![Milano – Rome](teaser/11-tour-route-milano-rome.png)
+
+![Vienna – Berlin](teaser/12-tour-route-vienna-berlin.png)

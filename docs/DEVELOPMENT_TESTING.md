@@ -1,5 +1,7 @@
 # Development & Testing
 
+> **Touracle 2.0 (2026-12-05):** current. The test suite has 49 files in `project/tests/`; run `pytest project/tests` from the repository root. Feature status: `docs/BESTANDSAUFNAHME.md`.
+
 ## Running locally
 See `docs/INSTALLATION_GUIDE.md`.
 
@@ -67,7 +69,7 @@ Note: `--lon-min -28` is the current default and covers Iceland. Older builds us
 `tools/macos/run_offline_tiles_nightly.sh` selects the most incomplete DB in `project/cache/`, rotates the `--chunk-index` by day-of-year, and uses `--pace-until-berlin-7am` to auto-pace the build so it finishes by 07:00 Europe/Berlin. See `tools/macos/OFFLINE_TILES_LAUNCHD.md` for setup.
 
 ## Operational tips
-- Large sqlite files are commonly tracked with Git LFS.
+- Offline SQLite databases are not tracked in Git (Git LFS is configured only for `releases/windows/**`).
 - If you change frontend JS/CSS and your browser caches aggressively, hard-refresh or **bump the cache-buster** query parameter in `project/frontend/index.html`:
   ```js
   const mapSrc = '/map.js?v=NNN'; // increment NNN

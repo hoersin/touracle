@@ -1,5 +1,7 @@
 # Elevation Engine Validation and Diagnostics
 
+> **Touracle 2.0 (2026-12-05):** technical reference, still valid for the elevation pipeline. The diagnostics status bar shows the elevation loss (for example `Elev loss 0.0% (original_gpx)`).
+
 This document describes how elevation is processed end-to-end in WeatherMap, where precision can be lost, and how diagnostics make that loss measurable and explainable.
 
 ## Goals

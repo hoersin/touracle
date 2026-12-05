@@ -1,5 +1,7 @@
 # Diagnostics and Performance Framework
 
+> **Touracle 2.0 (2026-12-05):** current. Enable it in *Preferences → Developer Tools → Diagnostics*. When open, the console covers the bottom of the sidebar; collapse it to reach the toggle again.
+
 This document describes the frontend diagnostics framework introduced for Touracle Sprint 5.2.
 
 ## Goals

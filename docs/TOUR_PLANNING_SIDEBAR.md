@@ -1,6 +1,6 @@
 # Tour Planning sidebar (Sectors 1–3) and UI languages
 
-Status: implemented on `explore/phase3-controls`, refined in the UI consolidation (see section 6), awaiting review. Phase 4 has not started.
+Status (Touracle 2.0, 2026-12-05): implemented and part of the app; refined in the UI consolidation (see section 6). Phase 4 (natural regions & cultural landscapes) has not started; Explore shows only a placeholder for it.
 
 ## 1. Architecture
 
